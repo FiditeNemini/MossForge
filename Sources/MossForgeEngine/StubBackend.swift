@@ -10,7 +10,7 @@ public struct StubBackend: EngineBackend {
     public init() {}
 
     public var name: String { "stub" }
-    public var capabilities: EngineCapabilities { [.imageGeneration, .promptEnhancing, .modelInspection, .upscaling, .captioning] }
+    public var capabilities: EngineCapabilities { [.imageGeneration, .promptEnhancing, .modelInspection, .upscaling, .captioning, .grounding, .segmentation] }
 
     public func generate(_ request: GenerationRequest, progress: ProgressHandler?) async throws -> GenerationResult {
         for step in 1...request.steps {
@@ -72,6 +72,44 @@ public struct StubBackend: EngineBackend {
         return MossCaption(
             long: "A placeholder long caption from the stub VLM for \(name), describing composition, colours and text.",
             medium: "A placeholder caption from the stub VLM for \(name).", short: "Stub caption of \(name).")
+    }
+
+    /// Canned grounding: the whole caption, two instances (the left and right thirds, lower half).
+    public func ground(_ request: GroundingRequest, progress: ProgressHandler?) async throws -> GroundingResult {
+        let (w, h) = try Self.size(of: request.image)
+        let words = CaptionGrounding.words(request.caption)
+        guard !words.isEmpty else { return GroundingResult(width: w, height: h, caption: request.caption, phrases: [], answer: "") }
+        let answer = "0 \(words.count - 1) 50 400 350 950 650 400 950 950"
+        progress?(GenerationProgress(step: 1, totalSteps: 1, message: "grounded (stub)"))
+        return GroundingResult(
+            width: w, height: h, caption: request.caption, phrases: CaptionGrounding.parse(answer, caption: request.caption), answer: answer)
+    }
+
+    /// Canned segmentation: the ellipse inscribed in each box.
+    public func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult {
+        let (w, h) = try Self.size(of: request.image)
+        let masks = request.boxes.map { b -> [Float] in
+            let r = b.pixelRect(width: w, height: h)
+            let (cx, cy) = (Double(r[0] + r[2]) / 2, Double(r[1] + r[3]) / 2)
+            let (rx, ry) = (max(1, Double(r[2] - r[0]) / 2), max(1, Double(r[3] - r[1]) / 2))
+            var m = [Float](repeating: 0, count: w * h)
+            for y in 0..<h {
+                for x in 0..<w {
+                    let (dx, dy) = ((Double(x) + 0.5 - cx) / rx, (Double(y) + 0.5 - cy) / ry)
+                    if dx * dx + dy * dy <= 1 { m[y * w + x] = 1 }
+                }
+            }
+            return m
+        }
+        return SegmentationResult(width: w, height: h, masks: masks)
+    }
+
+    static func size(of url: URL) throws -> (Int, Int) {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int
+        else { throw EngineError.inputNotFound(url) }
+        return (w, h)
     }
 
     static func gradientPNG(width: Int, height: Int, seed: UInt64) throws -> Data {

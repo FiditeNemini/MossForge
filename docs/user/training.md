@@ -30,7 +30,7 @@ adds the LoRA. The loss chart is noisy by design (each step draws a random noise
 
 ## Test images at every checkpoint
 
-Under **Test images**, give up to three prompts — or press **Suggest from captions** and Qwen3.5 reads your
+Under **Test images**, give up to three prompts — or press **Suggest from Captions** and Qwen3.5 reads your
 captions and writes three: one close to the training images, one in a new scene, one harder test. They are
 rendered **before training**, at **every save** and at the **end**, with the **same seed** each time, so each row
 in the bottom half of the progress pane differs only by what the LoRA has learned (drag the splitter between the loss chart

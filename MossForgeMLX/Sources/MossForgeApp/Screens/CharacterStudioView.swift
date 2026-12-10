@@ -15,16 +15,16 @@ import Tweakbench
 struct CharacterStudioView: View {
     @Environment(AppStore.self) private var store
     @State private var upscaling: URL?
-    @State private var exporting: DatasetExportJob?
 
     var body: some View {
-        PersistentHSplit(key: "character", sized: .leading, defaultWidth: 440, range: 360...620, otherMin: 420) {
+        @Bindable var store = store
+        return PersistentHSplit(key: "character", sized: .leading, defaultWidth: 440, range: 360...620, otherMin: 420) {
             form.tweakable("character.form")
         } trailing: {
             results.frame(maxWidth: .infinity, maxHeight: .infinity).tweakable("character.results")
         }
         .sheet(item: $upscaling) { UpscaleSheet(url: $0) }
-        .sheet(item: $exporting) { DatasetExportSheet(job: $0) }
+        .sheet(item: $store.characterExport) { DatasetExportSheet(job: $0) }
     }
 
     // MARK: Form
@@ -40,10 +40,11 @@ struct CharacterStudioView: View {
                             field("Trigger word") { TextField("e.g. mra woman", text: $store.character.trigger).tweakable("character.trigger") }
                         }
                         field("Description") {
-                            TextField(
-                                "a woman in her thirties with short red hair, freckles and green eyes",
-                                text: $store.character.description, axis: .vertical
-                            ).lineLimit(2...4).wrappingField().tweakable("character.description")
+                            ProseEditor(
+                                text: $store.character.description,
+                                placeholder: "a woman in her thirties with short red hair, freckles and green eyes",
+                                sizing: .resizable(key: "character.description", default: ProseEditor.height(lines: 3), range: 30...400)
+                            ).tweakable("character.description")
                         }
                         Text("Written into every prompt. Describe what never changes: face, hair, build, age.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -60,13 +61,13 @@ struct CharacterStudioView: View {
                             + "and settings across rows so the LoRA learns the person, not the clothes.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         ForEach($store.character.seeds) { $seed in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            HStack(alignment: .top, spacing: 6) {
                                 Picker("", selection: $seed.shot) {
                                     ForEach(CharacterShot.allCases) { Text($0.title).tag($0) }
                                 }
                                 .labelsHidden().frame(width: 130).tweakable("character.seed.shot")
-                                TextField("scenario", text: $seed.prompt, axis: .vertical)
-                                    .lineLimit(1...4).wrappingField().tweakable("character.seed.prompt")
+                                ProseEditor(text: $seed.prompt, placeholder: "scenario", sizing: .growing(lines: 1...4))
+                                    .tweakable("character.seed.prompt")
                                 Button { store.character.seeds.removeAll { $0.id == seed.id } } label: {
                                     Image(systemName: "minus.circle")
                                 }
@@ -77,10 +78,10 @@ struct CharacterStudioView: View {
                         }
                         HStack {
                             Button { store.character.seeds.append(CharacterSeed(shot: .fullBody, prompt: "")) } label: {
-                                Label("Add row", systemImage: "plus")
+                                Label("Add Row", systemImage: "plus")
                             }
                             Spacer()
-                            Button("Reset to defaults") { store.character.seeds = CharacterDatasetPlan.defaultSeeds }
+                            Button("Reset to Defaults") { store.character.seeds = CharacterDatasetPlan.defaultSeeds }
                                 .buttonStyle(.link).font(.caption)
                         }
                         .tweakable("character.seeds.buttons")
@@ -107,7 +108,6 @@ struct CharacterStudioView: View {
                 .tweakable("character.output")
 
                 summary.tweakable("character.summary")
-                actions.tweakable("character.actions")
             }
             .padding(16)
         }
@@ -128,31 +128,33 @@ struct CharacterStudioView: View {
         }
     }
 
+    /// The screen's action bar, bottom right like Generate and Train: status / progress on the left,
+    /// Write Prompts, then Cancel or the main Build button (⌘↩).
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if store.characterRunning {
-                    ProgressView(value: store.characterProgress).frame(maxWidth: .infinity)
-                    Button(role: .cancel, action: store.cancelCharacter) { Label("Cancel", systemImage: "stop.fill") }
-                        .keyboardShortcut(".", modifiers: [.command])
-                } else {
-                    Button { store.writeCharacterPrompts() } label: { Label("Write prompts", systemImage: "wand.and.stars") }
-                        .help("Enhance every seed prompt into its variations, so you can read and edit them first.")
-                    Spacer()
-                    Button { store.generateCharacterDataset() } label: { Label(generateLabel, systemImage: "sparkles") }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.return, modifiers: [.command])
-                }
+        HStack(spacing: 8) {
+            if store.characterRunning {
+                ProgressView(value: store.characterProgress).frame(maxWidth: 220)
             }
-            .disabled(store.character.plannedCount == 0 || (!store.characterRunning && store.isGenerating))
-            Text(store.characterStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(store.characterStatus).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2)
+            Spacer()
+            if store.characterRunning {
+                Button("Cancel", role: .cancel, action: store.cancelCharacter)
+                    .keyboardShortcut(".", modifiers: [.command])
+            } else {
+                Button { store.writeCharacterPrompts() } label: { Label("Write Prompts", systemImage: "wand.and.stars") }
+                    .help("Enhance every seed prompt into its variations, so you can read and edit them first.")
+                Button { store.generateCharacterDataset() } label: { Label(generateLabel, systemImage: "sparkles").frame(minWidth: 110) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return, modifiers: [.command])
+            }
         }
+        .disabled(store.character.plannedCount == 0 || (!store.characterRunning && store.isGenerating))
     }
 
     private var generateLabel: String {
         let remaining = store.characterRows.filter { ![.done, .removed].contains($0.state) }.count
-        if store.characterRows.isEmpty { return "Build \(store.character.plannedCount) images" }
-        return remaining == 0 ? "All done" : "Generate \(remaining) images"
+        if store.characterRows.isEmpty { return "Build \(store.character.plannedCount) Images" }
+        return remaining == 0 ? "All Done" : "Generate \(remaining) Images"
     }
 
     // MARK: Results
@@ -170,29 +172,15 @@ struct CharacterStudioView: View {
                 }
                 Spacer()
                 if !rows.isEmpty, !store.characterRunning {
-                    Button("Clear plan") { store.characterRows = [] }.buttonStyle(.link).font(.caption)
+                    Button("Clear Plan") { store.characterRows = [] }.buttonStyle(.link).font(.caption)
                 }
-                Button("Open Gallery") {
-                    store.galleryCollection = store.allCollections.contains(store.character.collectionName) ? store.character.collectionName : nil
-                    store.selection = .gallery
-                }
-                .buttonStyle(.link).font(.caption)
-                Button {
-                    exporting = DatasetExportJob(
-                        title: "Export “\(store.character.collectionName)” dataset", images: store.characterDatasetImages,
-                        captions: true, trigger: store.character.trigger)
-                } label: { Label("Export Dataset…", systemImage: "square.and.arrow.up") }
-                    .controlSize(.small)
-                    .disabled(store.characterRunning || store.characterDatasetImages.isEmpty)
-                    .help("Write every image left in “\(store.character.collectionName)” as name.png + name.txt "
-                        + "(trigger, prompt). Right-click an image → Move to Trash to leave it out.")
             }
             .padding(14).tweakable("character.results.header")
             Divider()
             if rows.isEmpty {
                 ContentUnavailableView(
                     "No dataset yet", systemImage: "person.2.crop.square.stack",
-                    description: Text("Write prompts to preview them, or Build to write and render in one go."))
+                    description: Text("Write Prompts to preview them, or Build to write and render in one go."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -202,6 +190,8 @@ struct CharacterStudioView: View {
                     .padding(14)
                 }
             }
+            Divider()
+            actions.padding(16).tweakable("character.actions")
         }
     }
 
@@ -238,8 +228,7 @@ struct CharacterStudioView: View {
                     Text("seed \(String(r.job.seed))").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                 }
                 if editable {
-                    TextField("prompt (written by the enhancer)", text: row.prompt, axis: .vertical)
-                        .font(.caption).lineLimit(2...6).wrappingField()
+                    ProseEditor(text: row.prompt, placeholder: "prompt (written by the enhancer)", font: .caption, sizing: .growing(lines: 2...6))
                         .tweakable("character.results.prompt")
                         .onChange(of: row.wrappedValue.prompt) { _, new in
                             if row.wrappedValue.state == .pending, !new.isEmpty { row.wrappedValue.state = .ready }
@@ -260,17 +249,6 @@ struct CharacterStudioView: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             content()
         }
-    }
-}
-
-extension View {
-    /// A vertical-axis `TextField` that wraps and grows. On macOS `.roundedBorder` draws a single-line
-    /// bezel that truncates instead, so use the plain style inside a field-like rounded frame.
-    func wrappingField() -> some View {
-        textFieldStyle(.plain)
-            .padding(.horizontal, 6).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 5).fill(.background.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
     }
 }
 
@@ -331,5 +309,20 @@ extension CharacterStudioView {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         if panel.runModal() == .OK, let url = panel.url { store.character.referencePhoto = url }
+    }
+}
+
+extension AppStore {
+    /// Toolbar → Open Gallery: the character's collection, if it exists yet.
+    func openCharacterGallery() {
+        galleryCollection = allCollections.contains(character.collectionName) ? character.collectionName : nil
+        selection = .gallery
+    }
+
+    /// Toolbar → Export Dataset…: the Character Studio screen shows the export sheet.
+    func exportCharacterDataset() {
+        characterExport = DatasetExportJob(
+            title: "Export “\(character.collectionName)” dataset", images: characterDatasetImages,
+            captions: true, trigger: character.trigger)
     }
 }

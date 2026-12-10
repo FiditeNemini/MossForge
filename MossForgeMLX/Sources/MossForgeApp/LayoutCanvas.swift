@@ -161,7 +161,9 @@ struct LayoutInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Overall caption (scene, style)", text: $draft.caption, axis: .vertical).lineLimit(2...4)
+            ProseEditor(
+                text: $draft.caption, placeholder: "Overall caption (scene, style)",
+                sizing: .resizable(key: "layout.caption", default: ProseEditor.height(lines: 3), range: 30...400))
                 .tweakable("generate.layout.caption")
             if let id = draft.selection, draft.item(id) != nil {
                 let item = Binding(
@@ -172,12 +174,16 @@ struct LayoutInspector: View {
                         ForEach(LayoutPrompt.Label.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.frame(maxWidth: 180)
                     Spacer()
-                    Button(role: .destructive) { draft.remove(id) } label: { Label("Delete box", systemImage: "trash") }
+                    Button(role: .destructive) { draft.remove(id) } label: { Label("Delete Box", systemImage: "trash") }
                 }
-                TextField("What is in this box", text: item.caption, axis: .vertical).lineLimit(1...3)
+                ProseEditor(
+                    text: item.caption, placeholder: "What is in this box",
+                    sizing: .resizable(key: "layout.boxCaption", default: ProseEditor.height(lines: 2), range: 30...400))
                     .tweakable("generate.layout.boxCaption")
                 if item.wrappedValue.label == .text {
-                    TextField("Literal text (use new lines for line breaks)", text: item.text, axis: .vertical).lineLimit(1...4)
+                    ProseEditor(
+                        text: item.text, placeholder: "Literal text (Return starts a new line)",
+                        sizing: .resizable(key: "layout.boxText", default: ProseEditor.height(lines: 2), range: 30...400))
                         .tweakable("generate.layout.boxText")
                 }
             } else {

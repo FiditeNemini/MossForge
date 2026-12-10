@@ -100,9 +100,10 @@ private struct AskView: View {
                             .disabled(store.turns.isEmpty)
                         if store.busy {
                             Button { store.stopAsk() } label: { Image(systemName: "stop.circle.fill") }
-                                .help("Stop")
+                                .help("Stop").accessibilityLabel("Stop")
                         } else {
                             Button(action: send) { Image(systemName: "arrow.up.circle.fill") }
+                                .accessibilityLabel("Ask")
                                 .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .keyboardShortcut(.return, modifiers: .command)
                                 .help("Ask (↩)")
@@ -330,7 +331,7 @@ private struct FeedbackView: View {
                                             || (store.feedbackDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.feedbackSections.isEmpty))
                                 }
                                 Spacer()
-                                if !store.feedbackDraft.isEmpty { Button("Clear draft") { store.feedbackDraft = "" } }
+                                if !store.feedbackDraft.isEmpty { Button("Clear Draft") { store.feedbackDraft = "" } }
                             }
                             Text(store.canChat
                                 ? "Optional. \(store.product.modelName) (on this Mac) turns your words and the redacted diagnostics into a summary, likely cause and next steps, citing the docs. Read it — it can be wrong."

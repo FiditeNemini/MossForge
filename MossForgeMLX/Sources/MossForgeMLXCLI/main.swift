@@ -95,6 +95,11 @@ let usage = """
     moss-mlx e2e-parity <modelsDir> <fixtureDir> [--save-images dir]  (full pipeline vs Scripts/e2e_ref.py, fixed noise)
     moss-mlx generate-parity <modelsDir> <fixtureDir>   (Qwen3.5 greedy decode vs Scripts/generate_ref.py)
     moss-mlx caption-parity <modelsDir> <fixtureDir>    (vision tower + multimodal decode vs Scripts/caption_ref.py)
+    moss-mlx grounding-parity <modelsDir> <fixtureDir>  (caption_grounding_2B vs Scripts/grounding_ref.py)
+    moss-mlx segment-parity <modelsDir> <fixtureDir>    (WeVisOne-VL-4B segmenter vs Scripts/segment_ref.py)
+    moss-mlx ground <image> --caption "two cats on a sofa" [--models ../models]   (every phrase's boxes)
+    moss-mlx find-region <image> --instruction "remove the left cat" [--caption-of-image "…"] [--boxes-only]
+                         [--mask-out mask.png]   (Edit → Find region: the mask an edit would redraw)
     moss-mlx vae-roundtrip <flux2-vae.safetensors> <image.png> [--out out.png] [--dtype bf16]
     """
 
@@ -390,6 +395,36 @@ do {
         } else {
             print(caption.text(detail))
         }
+    case "ground", "find-region":
+        // Edit → Find region from the terminal: `ground` prints every phrase's boxes for a caption;
+        // `find-region` turns an instruction into the Edit mask (and writes it as a PNG with --mask-out).
+        guard let image = positionals().first, let text = option("--caption") ?? option("--instruction") else { print(usage); exit(2) }
+        let engine = MossEngine(backend: MossBackend(models: URL(fileURLWithPath: option("--models") ?? "../models")))
+        let url = URL(fileURLWithPath: image)
+        let start = Date()
+        let report: @Sendable (GenerationProgress) -> Void = { p in FileHandle.standardError.write(Data("\r\u{1B}[K\(p.message)".utf8)) }
+        if args.first == "ground" {
+            let r = try await engine.ground(GroundingRequest(image: url, caption: text), progress: report)
+            FileHandle.standardError.write(Data(String(format: "\r\u{1B}[Kgrounded in %.1fs\n", Date().timeIntervalSince(start)).utf8))
+            print(r.answer)
+            for p in r.phrases {
+                print("\(p.text.debugDescription): " + p.boxes.map { "\($0.pixelRect(width: r.width, height: r.height))" }.joined(separator: " "))
+            }
+        } else {
+            let r = try await engine.findRegion(
+                RegionRequest(image: url, instruction: text, caption: option("--caption-of-image"), segment: !args.contains("--boxes-only")),
+                progress: report)
+            FileHandle.standardError.write(Data(String(format: "\r\u{1B}[Kfound in %.1fs\n", Date().timeIntervalSince(start)).utf8))
+            print("target \(r.target.debugDescription) → phrase \(r.phrase.text.debugDescription)")
+            for b in r.boxes { print("  box \(b.pixelRect(width: r.grounding.width, height: r.grounding.height))") }
+            print(String(format: "mask %d×%d tokens, %.1f%% redrawn (%@)", r.mask.width, r.mask.height, r.mask.coverage * 100,
+                r.segmented ? "segmented" : "boxes"))
+            if let out = option("--mask-out") {
+                let gray = MLXArray(r.mask.pixels(), [1, r.mask.height * 16, r.mask.width * 16])
+                try PixelImage.save(concatenated([gray, gray, gray], axis: 0), to: URL(fileURLWithPath: out))
+                print("wrote \(out)")
+            }
+        }
     case "ask":
         // Help → Ask from the terminal: retrieve doc sections, answer with Qwen3.5 (streams).
         let question = positionals().joined(separator: " ")
@@ -521,6 +556,18 @@ do {
         let p = positionals()
         guard p.count == 2 else { print(usage); exit(2) }
         let report = try await GenerateParity.run(models: URL(fileURLWithPath: p[0]), fixtures: URL(fileURLWithPath: p[1]))
+        report.lines.forEach { print($0) }
+        exit(report.passed ? 0 : 1)
+    case "grounding-parity":
+        let p = positionals()
+        guard p.count == 2 else { print(usage); exit(2) }
+        let report = try await GroundingParity.run(models: URL(fileURLWithPath: p[0]), fixtures: URL(fileURLWithPath: p[1]))
+        report.lines.forEach { print($0) }
+        exit(report.passed ? 0 : 1)
+    case "segment-parity":
+        let p = positionals()
+        guard p.count == 2 else { print(usage); exit(2) }
+        let report = try await SegmentParity.run(models: URL(fileURLWithPath: p[0]), fixtures: URL(fileURLWithPath: p[1]))
         report.lines.forEach { print($0) }
         exit(report.passed ? 0 : 1)
     case "caption-parity":

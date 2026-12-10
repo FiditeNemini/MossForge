@@ -66,7 +66,8 @@ public enum MossDiagnostics {
         let size = ((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize).map { String(format: "%.1f GB", Double($0) / 1e9) } ?? "?"
         let kind = try? MossInspector.inspect(url)
         let expected: Bool = switch (comp, kind) {
-        case (.sftDiT, .dit?), (.baseDiT, .dit?), (.vosrDiT, _), (.vosrDINOv2, _), (.vosrVAE, _): kind != nil
+        case (.sftDiT, .dit?), (.baseDiT, .dit?), (.vosrDiT, _), (.vosrDINOv2, _), (.vosrVAE, _),
+            (.groundingModel, _), (.segmentationModel, _): kind != nil
         case (.textEncoder, .textEncoder?), (.vae, .vae?), (.turboLoRA, .lora?): true
         default: false
         }

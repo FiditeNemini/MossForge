@@ -12,14 +12,13 @@ import Tweakbench
 struct ModelsView: View {
     @Environment(AppStore.self) private var store
     @State private var selected: String?
-    @State private var importing: URL?
     @State private var status = ""
-    @State private var gettingModels = false
 
     private var items: [ModelItem] { store.library.dits + store.library.loras }
     private var selectedItem: ModelItem? { items.first { $0.id == selected } }
 
     var body: some View {
+        @Bindable var store = store
         // The inspector can be dragged wider for long paths and notes; its width is remembered.
         PersistentHSplit(key: "models", sized: .trailing, defaultWidth: 360, range: 300...760, otherMin: 380) {
             list.tweakable("models.list")
@@ -37,8 +36,8 @@ struct ModelsView: View {
             }
             .frame(maxHeight: .infinity).tweakable("models.inspector")
         }
-        .sheet(item: $importing) { url in ImportSheet(source: url) { selected = $0 } }
-        .sheet(isPresented: $gettingModels) { ModelSetupSheet() }
+        .sheet(item: $store.modelImportSource) { url in ImportSheet(source: url) { selected = $0 } }
+        .sheet(isPresented: $store.showModelSetup) { ModelSetupSheet() }
         .onAppear { store.refreshLibrary() }
     }
 
@@ -48,12 +47,6 @@ struct ModelsView: View {
                 Text("Your diffusion models and LoRAs. The VAE and text encoder are set in Settings.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if store.isScanningLibrary { ProgressView().controlSize(.small) }
-                Button { gettingModels = true } label: { Label("Get Models…", systemImage: "icloud.and.arrow.down") }
-                    .help("Download MOSS-Image, its encoder and VAE, and Turbo LoRAs from the model bundle")
-                    .tweakable("models.list.get")
-                Button { pickImport() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
-                Button { store.refreshLibrary() } label: { Label("Rescan", systemImage: "arrow.clockwise") }
             }
             .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)).tweakable("models.list.header")
             if !status.isEmpty {
@@ -93,13 +86,17 @@ struct ModelsView: View {
         .padding(.vertical, 2)
     }
 
-    private func pickImport() {
+}
+
+extension AppStore {
+    /// Toolbar → Import…: pick a file or folder, then the Import sheet on the Models screen takes over.
+    func pickModelImport() {
         let panel = NSOpenPanel()
         panel.message = "Choose a .safetensors DiT, checkpoint or LoRA — or a diffusers transformer/ folder"
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { importing = url }
+        if panel.runModal() == .OK, let url = panel.url { modelImportSource = url }
     }
 }
 
@@ -253,15 +250,17 @@ private struct ModelInspector: View {
             }
             TextField("Source (URL)", text: Binding(get: { sidecar.source ?? "" }, set: { sidecar.source = $0.isEmpty ? nil : $0 }))
                 .tweakable("models.inspector.source")
-            TextField("Notes", text: Binding(get: { sidecar.notes ?? "" }, set: { sidecar.notes = $0.isEmpty ? nil : $0 }), axis: .vertical)
-                .lineLimit(2...6)
+            ProseEditor(
+                text: Binding(get: { sidecar.notes ?? "" }, set: { sidecar.notes = $0.isEmpty ? nil : $0 }),
+                placeholder: "Notes",
+                sizing: .resizable(key: "models.notes", default: ProseEditor.height(lines: 3), range: 30...400))
                 .tweakable("models.inspector.notes")
             HStack {
                 Text(item.hasSavedSidecar ? "Saved beside the file (.mfmeta.json)." : "Guessed from the file name — edits are saved beside it.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 if item.hasSavedSidecar {
-                    Button("Reset to auto") { resetSidecar() }.controlSize(.small)
+                    Button("Reset to Auto") { resetSidecar() }.controlSize(.small)
                 }
             }
         }
@@ -323,7 +322,7 @@ private struct ModelInspector: View {
                         Button(f.isEmpty ? "(top level)" : f) { move(to: f) }.disabled(f == item.folder)
                     }
                     Divider()
-                    Button("New folder…") { newFolder = ""; askingFolder = true }
+                    Button("New Folder…") { newFolder = ""; askingFolder = true }
                 }
                 .fixedSize()
             }
@@ -488,7 +487,7 @@ private struct ImportSheet: View {
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.disabled(progress != nil)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(progress != nil)
                 Button("Import") { run() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(progress != nil || name.isEmpty || detected == .scanning || { if case .unknown = detected { return true }; return false }())

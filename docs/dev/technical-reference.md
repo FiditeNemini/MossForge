@@ -291,6 +291,30 @@ helpers; the mask is resampled when the output size changes. Character Studio's 
 reference per row through `AppStore.characterEditLoRA` (Moss-Image-Edit layout first) with
 `CharacterDatasetPlan.referencePrompt`.
 
+**Find region (edit grounding).** `MossEngine.findRegion(RegionRequest)`: `CaptionGrounding.target(fromInstruction:)`
+strips the edit verb → `ground(GroundingRequest)` (capability `.grounding`, `RegionGrounding`) → `CaptionGrounding.pick`
+(the phrase sharing most content words) → `select` (spatial word picks one instance) → `tokenMask` on the source's
+16 px grid, or, with `.segmentation` (`ImageSegmenting`; the stub draws ellipses), the
+segmenter's union mask resampled and `dilated(by: margin)`. All pure logic is in Core `CaptionGrounding.swift`
+(Swift Testing). MLX: `MossGrounder` = ostris/caption_grounding_2B (Qwen3.5-2B fine-tune) on the existing Qwen3.5
+port — `Qwen35TextConfig` from the header (24 layers, 2048, 8/2 heads × 256, DeltaNet 16/16 × 128),
+`QwenVisionConfig.fromHeader` (depth 24, hidden 1024, MLP 4096, merger → 2048), `embeddingTable` as the tied
+`lm_head`, the captioner's prefill + M-RoPE, greedy until `<|im_end|>`. Prompt: image then numbered caption, no
+system prompt, `<think>\n\n</think>\n\n`. Parity: `Scripts/grounding_ref.py` → `moss-mlx grounding-parity`.
+App: one row in `EditMaskSheet` + `AppStore+FindRegion.swift`; the found mask is max-merged into the painted one.
+
+**Segmenter (box → outline).** `MossSegmenter` = tencent/WeVisOne-VL-4B (Qwen3-VL-4B + a 9.6M-param decoder);
+`MossBackend` advertises `.segmentation` when `segmentation/WeVisOne-VL-4B/model.safetensors` and its
+`mask_decoder.safetensors` exist. No generation: Core `WeVisOneSegmentation.chat` teacher-forces
+`<ref>phrase</ref><box><x1><y1><x2><y2><OBJ></box>` with the grounding boxes, one forward of `QwenVisionTower`
+(Qwen3-VL config: DeepStack mergers at blocks 5/11/17, taps 5/11/17/23) + `Qwen3VLText` (36 layers, M-RoPE
+[24,20,20], DeepStack injected after layers 0–2) gives each `<OBJ>`'s pre-norm last hidden state. `WeVisOneDecoder`
+(F32, NHWC): input projections + 3 conv encoder layers over the four same-grid levels, 6 DINO layers (self-attention
++ box-guided deformable cross-attention as a bilinear gather), FPN + RGB stem pixel fusion at S/2, dynamic mask
+kernel, then the S/4 → S/2 → S/1 alpha cascade on a 1024² canvas; sigmoid, bilinear to the photo. CPU tables
+(resize / adaptive-pool matrices, merge-block un-shuffle, box Fourier code with accurate sines, sine positions) are
+Engine `WeVisOneMath`. Parity: `Scripts/segment_ref.py` → `moss-mlx segment-parity`.
+
 ## Upscaling: VOSR2, ESRGAN and SPAN
 
 - **ESRGAN family** (RRDBNet ×2/×4: Real-ESRGAN, UltraSharp, Remacri) and **SPAN** ×4

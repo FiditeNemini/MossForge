@@ -113,7 +113,7 @@ struct MossForgeCLI {
 
     /// `models list` — the bundle's groups and what's already here; `models download` — fetch the
     /// chosen groups (default: the bundle's defaults) into `--models`. Running it is the consent, so
-    /// egress is allowed here; the app asks via Settings → Privacy.
+    /// egress is allowed here; the app asks via Settings → General → Network & server.
     static func models(_ args: [String]) async throws {
         let source = ModelBundleSource(repo: value(of: "--repo", in: args) ?? ModelBundleSource.defaultRepo)
         guard source.isValid else { throw EngineError.invalidRequest("--repo must be owner/name (got '\(source.repo)')") }

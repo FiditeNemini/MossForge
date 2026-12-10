@@ -198,7 +198,7 @@ public struct ModelBundleDownloader: Sendable {
 
     func checkPolicy() throws {
         guard source.endpoint.isFileURL || policy.allowsOutbound(to: source.endpoint.host ?? "") else {
-            throw EngineError.invalidRequest("downloading models needs network access — turn it on in Settings → Privacy")
+            throw EngineError.invalidRequest("downloading models needs network access — turn on Allow network access in Settings → General → Network & server")
         }
     }
 

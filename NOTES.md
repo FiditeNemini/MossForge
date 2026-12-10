@@ -46,6 +46,13 @@
 - **Concept Sliders:** the training objective from Gandikota et al., "Concept Sliders: LoRA Adaptors for
   Precise Control in Diffusion Models" (2023), on MOSS's flow sampler.
 - **LoKr / LoHa:** the LyCORIS adapter formats (Kronecker and Hadamard products).
+- **Find region — grounding:** ostris/caption_grounding_2B (Qwen3.5-2B) runs on the captioner's Qwen3.5 stack;
+  its prompt format and output grammar come from the model card (`Scripts/grounding_ref.py` is the torch reference).
+- **Find region — segmentation:** WeVisOne-VL-4B (`MossSegmenter`, `WeVisOneDecoder`, `Qwen3VLText`, Core
+  `WeVisOneSegmentation`, Engine `WeVisOneMath`, `Scripts/segment_ref.py`) is an independent transcription of
+  [Tencent/WeVisOne-VL](https://github.com/Tencent/WeVisOne-VL) @ 80ecbdd (Apache-2.0; `engine.py`, `prompts.py`,
+  `feature_bridge.py`, `mask_decoder.py`, `msda.py` read for semantics) and of transformers' `qwen3_vl`
+  (Apache-2.0) for the Qwen3-VL-4B text stack and DeepStack mergers. `grid_sample` is a 4-corner bilinear gather.
 
 ## Algorithm references (no code copied)
 
@@ -94,6 +101,13 @@
 
 - `models/text_encoders/qwen3.5-9b-tokenizer/{tokenizer.json,tokenizer_config.json,config.json,LICENSE}` from
   https://huggingface.co/Qwen/Qwen3.5-9B (2026-10-18). Licence: **Apache-2.0** (LICENSE file checked).
+
+- `models/grounding/caption_grounding_2B/` from https://huggingface.co/ostris/caption_grounding_2B (2026-12-11),
+  **Apache-2.0** (model card; base Qwen/Qwen3.5-2B, Apache-2.0).
+
+- `models/segmentation/WeVisOne-VL-4B/` from https://huggingface.co/tencent/WeVisOne-VL-4B (2026-12-11),
+  **Apache-2.0** (LICENSE file). `mask_decoder.safetensors` is generated once from `mask_decoder.pt` by
+  `Scripts/segment_ref.py` (MLX can't read pickles). Both are in the model bundle's *Find region* group.
 
 - `models/vosr/{VOSR2,dinov2-large,qwen_image_vae.safetensors}` and `models/esrgan/`: VOSR2 (hf CSWRY/VOSR), DINOv2-L (facebook/dinov2-large) and the
   Qwen-Image VAE are **Apache-2.0**; RealESRGAN ×2plus is **BSD-3-Clause**; other ESRGAN/SPAN files

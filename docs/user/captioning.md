@@ -41,6 +41,6 @@ returns the caption followed by the full JSON.
 
 Gallery → select an image → **Caption** (pick Long / Medium / Short to display). Several images, a collection or
 all of them: **Caption…** in the multi-select pane, or the **Dataset** menu above the grid — one after another,
-skipping already-captioned images unless *Re-caption* is on. **Dataset → Caption a folder of images…** writes
+skipping already-captioned images unless *Re-caption* is on. **Dataset → Caption a Folder of Images…** writes
 kohya `name.txt` files (optional trigger word) beside every image in a folder. The full answer is saved in the
 image's JSON sidecar under `caption`; a non-layout prompt from the sidecar is passed as the reference.

@@ -20,7 +20,9 @@ public struct QwenVisionConfig: Sendable {
     public var depth = 27
     public var numPositions = 2304
     public var gridSide = 48
-        public var eps: Float = 1e-6
+    public var eps: Float = 1e-6
+    /// Qwen3-VL DeepStack: blocks whose output also goes through a post-shuffle merger (`[]` for Qwen3.5).
+    public var deepstackIndexes: [Int] = []
     public var ropeTheta: Float = 10_000
     public var patchInputDim: Int { inChannels * temporalPatch * patch * patch }  // 1536
     public var mergedDim: Int { hidden * merge * merge }  // 4608
@@ -138,6 +140,7 @@ public final class QwenVisionTower: Module {
     @ModuleInfo(key: "pos_embed") var posEmbed: Embedding
     @ModuleInfo var blocks: [VisionBlock]
     @ModuleInfo var merger: VisionPatchMerger
+    @ModuleInfo(key: "deepstack_merger_list") var deepstackMergers: [VisionPatchMerger]
     let config: QwenVisionConfig
 
     public init(config: QwenVisionConfig = .init()) {
@@ -146,6 +149,7 @@ public final class QwenVisionTower: Module {
         _posEmbed.wrappedValue = Embedding(embeddingCount: config.numPositions, dimensions: config.hidden)
         _blocks.wrappedValue = (0..<config.depth).map { _ in VisionBlock(config) }
         _merger.wrappedValue = VisionPatchMerger(config, postshuffle: false)
+        _deepstackMergers.wrappedValue = config.deepstackIndexes.map { _ in VisionPatchMerger(config, postshuffle: true) }
     }
 
     // MARK: Stage-isolated entry points (used by the parity harness)
@@ -172,6 +176,24 @@ public final class QwenVisionTower: Module {
         for block in blocks { h = block(h, cos: cos, sin: sin) }
         lastHidden?(h)
         return merger(h)
+    }
+
+    /// Qwen3-VL forward (transformers `Qwen3VLVisionModel` shape): image tokens, the DeepStack
+    /// features (one per `deepstackIndexes` block) and the raw block outputs listed in `taps` (merge-block
+    /// order, pre-merger — WeVisOne's decoder reads blocks 5/11/17/23).
+    public func forward(_ patches: MLXArray, gridTHW: [(Int, Int, Int)], taps: Set<Int> = [])
+        -> (tokens: MLXArray, deepstack: [MLXArray], taps: [Int: MLXArray])
+    {
+        var h = patchEmbed(patches) + positionEmbeddings(gridTHW: gridTHW)
+        let (cos, sin) = rotaryCosSin(gridTHW: gridTHW)
+        var deep: [MLXArray] = []
+        var tapped: [Int: MLXArray] = [:]
+        for (i, block) in blocks.enumerated() {
+            h = block(h, cos: cos, sin: sin)
+            if taps.contains(i) { tapped[i] = h }
+            if let j = config.deepstackIndexes.firstIndex(of: i) { deep.append(deepstackMergers[j](h)) }
+        }
+        return (merger(h), deep, tapped)
     }
 
     // MARK: rope + interpolated position embeddings (index math on CPU, gather on GPU)

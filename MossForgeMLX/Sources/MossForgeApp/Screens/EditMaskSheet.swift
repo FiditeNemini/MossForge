@@ -13,6 +13,9 @@ struct EditMaskSheet: View {
     @State private var mask: EditMask
     @State private var radius = 3.0
     @State private var erasing = false
+    @State private var findText = ""
+    @State private var finding = false
+    @State private var findStatus: String?
     private let image: NSImage?
 
     init(source: URL, mask: EditMask) {
@@ -26,6 +29,7 @@ struct EditMaskSheet: View {
             Text("Mask the edit").font(.title2.weight(.semibold))
             Text("Paint where the image may change. Everything outside stays exactly as it is, whatever the LoRA does.")
                 .font(.callout).foregroundStyle(.secondary)
+            if store.canFindRegion { findRow.tweakable("editMask.find") }
             canvas.tweakable("editMask.canvas")
             HStack {
                 Picker("", selection: $erasing) {
@@ -58,6 +62,43 @@ struct EditMaskSheet: View {
         }
         .padding(20)
         .frame(width: 640)
+    }
+
+    /// Type what to change; the grounding model finds it and the mask is filled (added to what's painted).
+    private var findRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField("Find region — e.g. “the left cat” or “remove the red car”", text: $findText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(find)
+                    .tweakable("editMask.find.field")
+                Button(action: find) {
+                    if finding { ProgressView().controlSize(.small) } else { Label("Find", systemImage: "viewfinder") }
+                }
+                .disabled(finding || findText.trimmingCharacters(in: .whitespaces).isEmpty)
+                .help("Find the region with the on-device grounding model and add it to the mask")
+                .tweakable("editMask.find.button")
+            }
+            if let findStatus { Text(findStatus).font(.caption).foregroundStyle(.secondary).tweakable("editMask.find.status") }
+        }
+    }
+
+    private func find() {
+        let text = findText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, !finding else { return }
+        finding = true
+        findStatus = "Finding…"
+        let (w, h) = (mask.width, mask.height)
+        Task {
+            do {
+                let found = try await store.findRegion(in: source, text: text, width: w, height: h)
+                mask = EditMask(width: w, height: h, values: zip(mask.values, found.mask.values).map { max($0, $1) })
+                findStatus = found.summary
+            } catch {
+                findStatus = "Couldn't find it: \(error.localizedDescription)"
+            }
+            finding = false
+        }
     }
 
     private var aspect: CGFloat { CGFloat(mask.width) / CGFloat(max(mask.height, 1)) }

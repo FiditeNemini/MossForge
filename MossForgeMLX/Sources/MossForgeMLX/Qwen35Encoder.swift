@@ -73,6 +73,10 @@ public final class Qwen35Encoder {
         forward(embeddings: embed(ids), positions: nil, cache: cache, taps: taps, tapped: tapped)
     }
 
+    /// The `[vocab, hidden]` embedding table in the working dtype — `lm_head` for tied-embedding models
+    /// (Qwen3.5-2B and its caption_grounding fine-tune).
+    public var embeddingTable: MLXArray { w["embed_tokens.weight"]! }
+
     /// Token embeddings `[T, hidden]` (F32) — the multimodal path splices image tokens into these.
     public func embed(_ ids: [Int]) -> MLXArray {
         w["embed_tokens.weight"]!.take(MLXArray(ids.map(Int32.init)), axis: 0).asType(.float32)

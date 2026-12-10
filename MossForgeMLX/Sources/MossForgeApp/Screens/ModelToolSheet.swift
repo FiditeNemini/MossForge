@@ -104,7 +104,7 @@ struct ModelToolSheet: View {
             HStack {
                 Text("Needs ~\(memoryHint) GB of memory while it runs.").font(.caption).foregroundStyle(.tertiary)
                 Spacer()
-                Button(store.isRunningTool ? "Hide" : "Close") { dismiss() }
+                Button(store.isRunningTool ? "Hide" : "Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Run") { run() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(!canRun)

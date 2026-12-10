@@ -58,6 +58,22 @@ extension EditMask {
         return EditMask(width: tw, height: th, values: values)
     }
 
+    /// Grown by `cells` in every direction (each cell takes its square neighbourhood's max).
+    public func dilated(by cells: Int) -> EditMask {
+        guard cells > 0 else { return self }
+        var out = values
+        for r in 0..<height {
+            for c in 0..<width {
+                var m: Float = 0
+                for rr in max(0, r - cells)...min(height - 1, r + cells) {
+                    for cc in max(0, c - cells)...min(width - 1, c + cells) { m = max(m, values[rr * width + cc]) }
+                }
+                out[r * width + c] = m
+            }
+        }
+        return EditMask(width: width, height: height, values: out)
+    }
+
     /// Change ↔ keep (paint what to protect, then invert).
     public func inverted() -> EditMask { EditMask(width: width, height: height, values: values.map { 1 - $0 }) }
 

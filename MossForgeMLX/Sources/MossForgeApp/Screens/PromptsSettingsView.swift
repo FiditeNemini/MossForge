@@ -15,10 +15,10 @@ struct PromptsSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Edit the instructions MossForge sends to the on-device Qwen3.5 model. Saved as you type; used by the app (not the server or CLI). Try it runs one with your edits.")
+                    Text("Edit the instructions MossForge sends to the on-device Qwen3.5 model. Saved as you type; used by the app (not the server or CLI). Try It runs one with your edits.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Reset all") { store.settings.prompts.resetAll() }
+                    Button("Reset All") { store.settings.prompts.resetAll() }
                         .disabled(store.settings.prompts.isDefault)
                         .tweakable("settings.prompts.resetAll")
                 }
@@ -33,10 +33,13 @@ struct PromptsSettingsView: View {
                                 .disabled(store.settings.prompts.isDefault(kind))
                         }
                         Text(kind.detail).font(.caption).foregroundStyle(.secondary)
-                        TextEditor(text: $store.settings.prompts[kind])
-                            .font(.system(.callout, design: .monospaced))
-                            .frame(height: kind == .caption || kind == .enhancerLayout || kind == .slider ? 200 : 120)
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                        ProseEditor(
+                            text: $store.settings.prompts[kind],
+                            font: .system(.callout, design: .monospaced),
+                            sizing: .resizable(
+                                key: "settings.prompts.\(kind.rawValue)",
+                                default: kind == .caption || kind == .enhancerLayout || kind == .slider ? 200 : 120,
+                                range: 60...900))
                             .tweakable("settings.prompts.editor")
                         tryIt(kind)
                     }
@@ -62,7 +65,7 @@ struct PromptsSettingsView: View {
                 Text(kind == .caption ? "Test image and reference caption" : "Test input").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
                 if input.wrappedValue != sample {
-                    Button("Reset input") { input.wrappedValue = sample }.controlSize(.small)
+                    Button("Reset Input") { input.wrappedValue = sample }.controlSize(.small)
                 }
             }
             if kind == .caption {
@@ -78,12 +81,12 @@ struct PromptsSettingsView: View {
                     }
                 }
             }
-            TextField(
-                kind == .caption ? "Optional: an existing caption for {{reference}} (empty = none)"
+            ProseEditor(
+                text: input,
+                placeholder: kind == .caption ? "Optional: an existing caption for {{reference}} (empty = none)"
                     : kind == .slider ? "Describe a slider, e.g. young to old" : "An image idea to enhance",
-                text: input, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...4)
+                sizing: .resizable(
+                    key: "settings.prompts.input.\(kind.rawValue)", default: ProseEditor.height(lines: 2), range: 30...400))
                 .tweakable("settings.prompts.input")
         }
         HStack {
@@ -91,7 +94,7 @@ struct PromptsSettingsView: View {
             if store.promptLab.running == kind {
                 ProgressView().controlSize(.small)
             }
-            Button("Try it") { store.tryPrompt(kind) }
+            Button("Try It") { store.tryPrompt(kind) }
                 .disabled(!store.canTryPrompt(kind))
                 .help(store.canChat ? "Run this prompt as edited and show the answer" : "Needs the MLX backend (Qwen3.5 found)")
         }

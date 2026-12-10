@@ -2,6 +2,29 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.15 — 2026-12-11
+
+- **Find region (Edit):** in the Edit mask sheet, type what to change — “the left cat” or “remove the red car” — and
+  **Find** draws the mask for you. ostris' caption_grounding_2B (Qwen3.5-2B) finds the box, then the
+  WeVisOne-VL-4B segmenter traces the object's outline inside it. Both run on this Mac; their weights live under
+  `models/grounding/` and `models/segmentation/`.
+- **Text boxes behave the same everywhere:** every box you write sentences in takes Return as a new line and has a
+  grip underneath to drag its height (remembered; double-click resets). Boxes repeated in lists grow with their text.
+- **Menus and shortcuts:** MossForge → Settings… (⌘,), every screen in the View menu (⌘1–⌘8), Help → MossForge Help
+  (⌘?). Esc closes every sheet.
+- **One layout rule:** each screen's main action is the prominent button at the bottom right and answers ⌘↩
+  (Character Studio's Build and Server's Start moved there); Models (Get Models…, Import…, Rescan) and Character
+  Studio (Open Gallery, Export Dataset…) actions are in the window toolbar, like Gallery's.
+- **Polish:** buttons use title-style capitalisation; the Server page lists all main endpoints; directions that
+  pointed to a non-existent “Settings → Privacy” now point to Settings → General → Network & server; Help's Ask and
+  Stop buttons have VoiceOver names.
+
+## 0.2.14 — 2026-11-20
+
+- **Server request log:** the log on the Server page now stays inside the window and scrolls. Requests run oldest
+  to newest and the view follows the newest one as it arrives; scroll up to see earlier ones (the last 500 are
+  kept). Lines can be selected and copied, and a **Clear** button beside the heading empties the log.
+
 ## 0.2.13 — 2026-11-01
 
 - **Settings → Prompts:** Settings now has General and Prompts tabs. Prompts shows the instructions MossForge gives

@@ -21,9 +21,9 @@ public struct MossPrompts: Sendable, Equatable, Codable {
         /// Where it's used, and the placeholders it fills.
         public var detail: String {
             switch self {
-            case .enhancerRules: "System prompt for Enhance and Layout from prompt, before the answer format below."
+            case .enhancerRules: "System prompt for Enhance and Layout from Prompt, before the answer format below."
             case .enhancerCaption: "Answer format for Enhance (plain prompt). Must ask for {\"caption\": …} JSON."
-            case .enhancerLayout: "Answer format for Layout from prompt. {width} and {height} become the canvas size."
+            case .enhancerLayout: "Answer format for Layout from Prompt. {width} and {height} become the canvas size."
             case .caption: "Caption and Train → caption the dataset. {{reference}} becomes the existing caption, or (none)."
             case .slider: "Train → Slider → Suggest. Must answer the four labelled lines."
             }

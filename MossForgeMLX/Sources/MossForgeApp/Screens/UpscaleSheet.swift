@@ -76,7 +76,7 @@ struct UpscaleSheet: View {
 
             HStack {
                 Spacer()
-                Button("Close") { dismiss() }
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if store.isUpscaling {
                     Button("Cancel", role: .cancel) { store.cancelUpscale() }
                 } else {

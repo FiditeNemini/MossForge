@@ -54,8 +54,23 @@ struct RootView: View {
             Button { store.confirmGalleryDelete = true } label: { Label("Move to Trash", systemImage: "trash") }
                 .keyboardShortcut(.delete, modifiers: .command).help("Move the selection to the Trash (⌘⌫)")
                 .disabled(store.gallerySelection.selected.isEmpty)
-            Button { NSWorkspace.shared.open(store.settings.outputDirectory) } label: { Label("Open folder", systemImage: "folder") }
+            Button { NSWorkspace.shared.open(store.settings.outputDirectory) } label: { Label("Open Folder", systemImage: "folder") }
             Button { store.refreshGallery() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+        case .models:
+            if store.isScanningLibrary { ProgressView().controlSize(.small) }
+            Button { store.showModelSetup = true } label: { Label("Get Models…", systemImage: "icloud.and.arrow.down") }
+                .help("Download MOSS-Image, its encoder and VAE, and Turbo LoRAs from the model bundle")
+            Button { store.pickModelImport() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
+                .help("Import a DiT, checkpoint, LoRA or diffusers transformer folder")
+            Button { store.refreshLibrary() } label: { Label("Rescan", systemImage: "arrow.clockwise") }
+                .help("Look for new or removed files in the models folder")
+        case .characterStudio:
+            Button { store.openCharacterGallery() } label: { Label("Open Gallery", systemImage: "photo.on.rectangle") }
+                .help("Show “\(store.character.collectionName)” in the Gallery")
+            Button { store.exportCharacterDataset() } label: { Label("Export Dataset…", systemImage: "square.and.arrow.up") }
+                .disabled(store.characterRunning || store.characterDatasetImages.isEmpty)
+                .help("Write every image left in “\(store.character.collectionName)” as name.png + name.txt "
+                    + "(trigger, prompt). Right-click an image → Move to Trash to leave it out.")
         default:
             EmptyView()
         }

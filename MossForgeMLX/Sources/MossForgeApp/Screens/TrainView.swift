@@ -333,7 +333,7 @@ struct TrainView: View {
     private func labeled(_ title: String, _ prompt: String, _ text: Binding<String>) -> some View {
         HStack {
             Text(title).frame(width: 84, alignment: .leading)
-            TextField(prompt, text: text)
+            ProseEditor(text: text, placeholder: prompt, sizing: .growing(lines: 1...4))
         }
         .tweakable("train.slider.field")
     }
@@ -347,13 +347,13 @@ struct TrainView: View {
                 ForEach(0..<(store.trainDraft.mode == .slider ? 1 : TrainingSamples.maxPrompts), id: \.self) { i in
                     HStack(alignment: .top) {
                         Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 12).padding(.top, 4)
-                        TextField("test prompt \(i + 1)", text: $store.trainDraft.testPrompts[i], axis: .vertical).lineLimit(1...3)
+                        ProseEditor(text: $store.trainDraft.testPrompts[i], placeholder: "test prompt \(i + 1)", sizing: .growing(lines: 1...4))
                             .tweakable("train.testPrompts.prompt")
                     }
                 }
                 if store.trainDraft.mode != .slider {
                 HStack {
-                    Button { store.suggestTestPrompts() } label: { Label("Suggest from captions", systemImage: "wand.and.stars") }
+                    Button { store.suggestTestPrompts() } label: { Label("Suggest from Captions", systemImage: "wand.and.stars") }
                         .disabled(store.trainDraft.dataset == nil || store.isSuggestingPrompts || store.isTraining)
                         .help(store.canChat ? "Qwen3.5 reads the captions and writes three test prompts" : "Picks three captions from the dataset")
                     if store.isSuggestingPrompts { ProgressView().controlSize(.small) }

@@ -15,6 +15,10 @@ struct ServerView: View {
         "GET  /v1/models",
         "POST /v1/images/generations",
         "POST /v1/moss/generate",
+        "POST /v1/moss/edit",
+        "POST /v1/moss/enhance",
+        "POST /v1/moss/caption",
+        "POST /v1/moss/upscale",
     ]
 
     var body: some View {
@@ -41,22 +45,12 @@ struct ServerView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .tweakable("server.endpoints")
-                HStack {
-                    Button { server.toggle() } label: {
-                        Label(server.running ? "Stop" : "Start",
-                            systemImage: server.running ? "pause.fill" : "play.fill")
-                    }.buttonStyle(.borderedProminent)
-                    if server.running {
-                        Button { copyCurl() } label: { Label("Copy test curl", systemImage: "doc.on.doc") }
-                    }
-                }
-                .tweakable("server.buttons")
                 if let err = server.lastError {
                     Label(err, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 Label(
-                    "Loopback-only until you enable network access in Settings → Privacy.",
+                    "This Mac only until you turn on Allow network access in Settings → General → Network & server.",
                     systemImage: "lock.shield"
                 ).font(.caption).foregroundStyle(.secondary)
                 .tweakable("server.note")
@@ -85,9 +79,27 @@ struct ServerView: View {
                 }
                 .frame(maxHeight: .infinity)
                 .tweakable("server.log.entries")
+                actions.tweakable("server.buttons")
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .tweakable("server.log")
         }.padding(16)
+    }
+
+    /// The screen's action bar, bottom right like Generate and Train: Start / Stop (⌘↩).
+    private var actions: some View {
+        HStack {
+            Spacer()
+            if server.running {
+                Button { copyCurl() } label: { Label("Copy Test curl", systemImage: "doc.on.doc") }
+            }
+            Button { server.toggle() } label: {
+                Label(server.running ? "Stop" : "Start", systemImage: server.running ? "stop.fill" : "play.fill")
+                    .frame(minWidth: 80)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: .command)
+        }
+        .padding(.top, 6)
     }
 
     /// Bounded by the page height; scrolls back through earlier entries and follows

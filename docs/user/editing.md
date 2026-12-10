@@ -20,7 +20,7 @@ Then change only what should change:
 The banner shows how much of the image will be redrawn. Press **Redraw changes**: only the changed boxes (plus a
 one-cell margin, so the edit blends in) are generated again; everything else stays **exactly** as it was. The
 result is saved as a new image (the sidecar records `edited_from`), and it becomes the starting point for the next
-edit, so you can make several changes in turn. **Stop editing** returns to normal generation.
+edit, so you can make several changes in turn. **Stop Editing** returns to normal generation.
 
 Tips:
 
@@ -65,6 +65,20 @@ and Clear), **Use Mask**. Everything outside the mask is pinned to the original 
 pixel for pixel at the end (Edit in Layout's mechanism), on the 16 px token grid with a one-cell feather. The
 mask belongs to that Picture 1 and follows size changes. CLI: `--edit picture1.png --edit-mask mask.png` (white =
 change) with `--reference picture1.png`.
+
+**Find region (fill the mask from words).** At the top of the Mask… painter, type what to change — a phrase
+("the left cat", "the tablecloth") or the instruction itself ("remove the left cat") — and press **Find**. The
+on-device grounding model (ostris caption_grounding_2B, ~5 GB, about 3 s once loaded) finds it and adds its box to
+the mask; paint or erase to touch it up, then **Use Mask**. Words like *left / right / top / bottom / biggest /
+smallest / middle* pick one of several matches; without one, every match is masked. The model reads captions,
+not commands, so the edit verb is dropped first ("replace the red car with a bicycle" looks for "the red car").
+When `models/segmentation/WeVisOne-VL-4B/` is installed (tencent/WeVisOne-VL-4B, ~9.7 GB, plus a one-time
+`mask_decoder.safetensors` made by `python3 -I Scripts/segment_ref.py`), each box is then outlined: the mask follows
+the object's shape (status "outlined") instead of its box ("boxes"), so less of the picture is redrawn. It needs
+`models/grounding/caption_grounding_2B/` (the Hugging Face repo's files: weights, tokenizer, config); without it
+the Find row is shown but reports the missing model. CLI: `moss-mlx find-region picture.png --instruction "remove
+the left cat" --mask-out mask.png`, then use that mask with `--edit-mask`; `moss-mlx ground picture.png --caption
+"…"` lists every phrase's boxes.
 
 **Several references.** Up to four. Name each in the instruction ("the snake from picture 2 around the shoulders
 of the woman in picture 1"). Compositing is these LoRAs' weak spot — they were trained on single-image edits —

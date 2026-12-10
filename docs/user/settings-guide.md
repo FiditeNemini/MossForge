@@ -84,7 +84,7 @@ change one thing (a word, the steps, a LoRA's strength) and see only that change
 
 Write in natural language (English works best; Chinese is supported) or tags. Put visible text **literally, in
 quotes**, and keep its line breaks — MOSS renders the text you give it. **Enhance** rewrites a short prompt into
-the detailed caption style MOSS was trained on (Qwen3.5, on device); **Layout from prompt** drafts text and object
+the detailed caption style MOSS was trained on (Qwen3.5, on device); **Layout from Prompt** drafts text and object
 boxes on the layout canvas. Long, specific captions generally beat short ones.
 
 ### Editing the model's instructions (Settings → Prompts)
@@ -93,16 +93,16 @@ boxes on the layout canvas. Long, specific captions generally beat short ones.
 the prompt enhancer's rules, its caption and layout answer formats (`{width}` / `{height}` become the canvas),
 the captioner (`{{reference}}` becomes an existing caption, or `(none)`) and the concept designer behind
 Suggest on the Train screen. Edits save as you type and apply to the app — the local server and the CLIs keep the built-in prompts.
-An edited prompt is marked *edited*; **Reset** restores one, **Reset all** every one, and a prompt left blank uses
+An edited prompt is marked *edited*; **Reset** restores one, **Reset All** every one, and a prompt left blank uses
 the built-in. Only your edits are kept, so a prompt you never touched picks up improvements in later versions.
 
-To tune one, edit it and press **Try it**: it runs the prompt on the **Test input** under the editor and shows the
+To tune one, edit it and press **Try It**: it runs the prompt on the **Test input** under the editor and shows the
 answer and how long it took. The test input starts as a sample — an idea to enhance, or an "X to Y" request —
-and you can change it to whatever you're testing (**Reset input** brings the sample back). For the captioner, choose
+and you can change it to whatever you're testing (**Reset Input** brings the sample back). For the captioner, choose
 the image (the newest gallery image by default) and optionally type an existing caption to stand in for
 `{{reference}}`. The answer is an enhanced caption, the layout JSON, the three captions, or four labelled lines. The
-enhancer and captioner answers must stay valid JSON in the shape the format asks for; if not, Try it shows the error
-(after one automatic retry). Try it needs the MLX backend and queues behind any running GPU job.
+enhancer and captioner answers must stay valid JSON in the shape the format asks for; if not, Try It shows the error
+(after one automatic retry). Try It needs the MLX backend and queues behind any running GPU job.
 
 ## Layout
 
@@ -141,7 +141,7 @@ very slow; the note says that too, before you download the models.
   and VOSR2 unload the DiT first, and the next image reloads it.
 
 The text encoder, Enhance, Caption and Help are one Qwen3.5 model loaded once and shared (about 19 GB with its
-vision part), so going from *Layout from prompt* to Generate, or from Caption to Help, doesn't load it again.
+vision part), so going from *Layout from Prompt* to Generate, or from Caption to Help, doesn't load it again.
 
 The line under the picker says what your choice means on this Mac. **Unload models after N idle minutes** gives all
 of it back when you stop, whichever you pick. On M1/M2 Macs (no bf16 hardware) the DiT runs in fp16, which is also

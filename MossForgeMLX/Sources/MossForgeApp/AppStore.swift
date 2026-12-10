@@ -483,6 +483,10 @@ final class AppStore {
     var gallerySelection = GallerySelection<URL>()
     /// Set to ask the Gallery to confirm moving the selection to the Trash.
     var confirmGalleryDelete = false
+    /// Toolbar → sheets owned by their screens (Models: Get Models…, Import…; Character Studio: Export Dataset…).
+    var showModelSetup = false
+    var modelImportSource: URL?
+    var characterExport: DatasetExportJob?
     private(set) var galleryStatus = ""
 
     func selectAllGallery() { gallerySelection.selectAll(visibleGallery) }

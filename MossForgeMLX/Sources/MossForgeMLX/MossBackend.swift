@@ -355,7 +355,8 @@ extension MossPipeline {
 /// (`MossEngine(backend: MossBackend(models:))`); front-ends only see the protocol.
 public actor MossBackend: EngineBackend {
     public nonisolated let name = "mlx"
-    public nonisolated let capabilities: EngineCapabilities = [.imageGeneration, .promptEnhancing, .modelInspection, .loRAApply, .turboSampling, .upscaling, .captioning, .modelTooling, .loRATraining, .chat]
+    /// `.segmentation` only when WeVisOne-VL-4B is installed (Find region then outlines instead of boxing).
+    public nonisolated let capabilities: EngineCapabilities
     private let models: URL
     private let options: MossPipeline.Options
     private let turboLoRA: LoRASpec?
@@ -368,6 +369,10 @@ public actor MossBackend: EngineBackend {
     private let upscaler: MossUpscaler
     private var captioner: MossCaptioner?
     private var assistant: MossAssistant?
+    /// Edit → Find region: ostris caption_grounding_2B (~5 GB bf16), its own weights (not the shared 9B).
+    private var grounder: MossGrounder?
+    /// Find region's outlines: WeVisOne-VL-4B (~9 GB bf16) + its mask decoder.
+    private var segmenter: MossSegmenter?
     /// The one Qwen3.5-9B the pipeline's encoder, the enhancer, the captioner and Help share.
     private var qwen: SharedQwen35?
 
@@ -382,6 +387,16 @@ public actor MossBackend: EngineBackend {
         var options = options
         options.keepEncoderResident = options.keepEncoderResident || residency.keepEncoderResident
         self.models = models
+        var caps: EngineCapabilities = [
+            .imageGeneration, .promptEnhancing, .modelInspection, .loRAApply, .turboSampling, .upscaling, .captioning, .modelTooling,
+            .loRATraining, .chat, .grounding,
+        ]
+        if let seg = MossModelLayout.find(.segmentationModel, in: models),
+            FileManager.default.fileExists(atPath: MossSegmenter.decoderURL(for: seg).path)
+        {
+            caps.insert(.segmentation)
+        }
+        self.capabilities = caps
         self.options = options
         self.residency = residency
         self.turboLoRA = turboLoRA
@@ -444,6 +459,36 @@ public actor MossBackend: EngineBackend {
         return try await captioner!.caption(request, progress: progress)
     }
 
+    public func ground(_ request: GroundingRequest, progress: ProgressHandler?) async throws -> GroundingResult {
+        guard let weights = MossModelLayout.find(.groundingModel, in: models) else {
+            throw EngineError.backendFailure(
+                "Find region needs ostris/caption_grounding_2B in <models>/\(MossModelLayout.Component.groundingModel.candidates[0])")
+        }
+        if grounder?.weights != weights { grounder = MossGrounder(weights: weights) }
+        // ~5 GB: on smaller Macs it doesn't share the GPU with a resident DiT, VOSR2 or the captioner's tower.
+        if !residency.modelsCoexist {
+            resident?.pipeline.release()
+            upscaler.release()
+            qwen?.releaseTower()
+        }
+        return try await grounder!.ground(request, progress: progress)
+    }
+
+    public func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult {
+        guard let weights = MossModelLayout.find(.segmentationModel, in: models) else {
+            throw EngineError.backendFailure(
+                "outlining needs tencent/WeVisOne-VL-4B in <models>/\(MossModelLayout.Component.segmentationModel.candidates[0])")
+        }
+        if segmenter?.weights != weights { segmenter = MossSegmenter(weights: weights) }
+        if !residency.modelsCoexist {
+            resident?.pipeline.release()
+            upscaler.release()
+            qwen?.releaseTower()
+            grounder?.release()
+        }
+        return try await segmenter!.segment(request, progress: progress)
+    }
+
     public func upscale(_ request: UpscaleRequest, progress: ProgressHandler?) async throws -> UpscaleResult {
         // VOSR2 is ~7 GB: it doesn't share the GPU with a resident DiT.
         if request.method == .vosr, !residency.modelsCoexist {
@@ -491,6 +536,8 @@ public actor MossBackend: EngineBackend {
         upscaler.release()
         captioner?.release()
         assistant?.release()
+        grounder?.release()
+        segmenter?.release()
         qwen?.releaseAll()
     }
 
@@ -512,6 +559,8 @@ public actor MossBackend: EngineBackend {
         let gb = { (b: Int) in String(format: "%.1f GB", Double(b) / 1_073_741_824) }
         let loaded = [
             resident.map { _ in "DiT pipeline" }, qwen?.isLoaded == true ? "Qwen3.5 (shared)" : nil,
+            grounder?.isLoaded == true ? "caption grounding 2B" : nil,
+            segmenter?.isLoaded == true ? "WeVisOne-VL-4B" : nil,
         ].compactMap { $0 }
         return [
             .init("GPU", info.architecture),

@@ -30,6 +30,45 @@ public struct MossEngine: Sendable {
         try await backend.caption(request, progress: progress)
     }
 
+    public func ground(_ request: GroundingRequest, progress: ProgressHandler? = nil) async throws -> GroundingResult {
+        guard capabilities.contains(.grounding) else { throw EngineError.notImplemented(capability: "region grounding") }
+        guard !CaptionGrounding.words(request.caption).isEmpty else { throw EngineError.invalidRequest("nothing to find: the caption is empty") }
+        return try await backend.ground(request, progress: progress)
+    }
+
+    public func segment(_ request: SegmentationRequest, progress: ProgressHandler? = nil) async throws -> SegmentationResult {
+        guard capabilities.contains(.segmentation) else { throw EngineError.notImplemented(capability: "segmentation") }
+        return try await backend.segment(request, progress: progress)
+    }
+
+    /// Edit → Find region: instruction → target phrase (edit verb stripped) → grounding → the matching
+    /// phrase → the instance a spatial word picks → (segmenter outline) → the Edit mask on the image's
+    /// 16 px token grid. Without a segmenter the boxes are the mask.
+    public func findRegion(_ request: RegionRequest, progress: ProgressHandler? = nil) async throws -> RegionResult {
+        let target = CaptionGrounding.target(fromInstruction: request.instruction)
+        guard !target.isEmpty else { throw EngineError.invalidRequest("type what to find, e.g. \"the left cat\"") }
+        let caption = request.caption.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? target
+        let grounding = try await ground(GroundingRequest(image: request.image, caption: caption), progress: progress)
+        guard let phrase = CaptionGrounding.pick(grounding.phrases, target: target) else {
+            throw EngineError.invalidRequest("couldn't find \"\(target)\" in the image")
+        }
+        let boxes = CaptionGrounding.select(phrase.boxes, hint: target)
+        var mask = CaptionGrounding.tokenMask(boxes: boxes, width: grounding.width, height: grounding.height, margin: request.margin)
+        var segmented = false
+        if request.segment, capabilities.contains(.segmentation) {
+            let seg = try await segment(SegmentationRequest(image: request.image, boxes: boxes, phrase: phrase.text), progress: progress)
+            let union = seg.union
+            if !union.isEmpty {
+                let fine = EditMask.resampled(from: union, width: seg.width, height: seg.height, toWidth: mask.width, toHeight: mask.height)
+                // Any cell the object touches is redrawn, then grown like the box mask.
+                let touched = EditMask(width: fine.width, height: fine.height, values: fine.values.map { $0 > 0.05 ? 1 : 0 })
+                mask = touched.dilated(by: request.margin)
+                segmented = true
+            }
+        }
+        return RegionResult(target: target, grounding: grounding, phrase: phrase, boxes: boxes, mask: mask, segmented: segmented)
+    }
+
     /// Train a LoRA (validated here, before any weights load).
     public func trainLoRA(_ request: TrainingRequest, samples: [TrainingSample], progress: ProgressHandler? = nil) async throws -> TrainingResult {
         guard capabilities.contains(.loRATraining) else { throw EngineError.notImplemented(capability: "LoRA training") }

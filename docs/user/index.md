@@ -13,7 +13,7 @@ Hugging Face repo laid out as `models/` with a checksummed manifest (default
 bundle). **Essentials** (15.5 GB: the 4-step Turbo SFT model — SFT with akhaliq's 4-step LoRA built in, int8·convrot —
 plus the Qwen3.5 encoder + tokenizer and FLUX.2 VAE) is enough to generate; SFT bf16, Base bf16, the akhaliq
 4-step and lodestones 8-step (`lora_latest`) LoRAs for SFT, and lodestones' Base Turbo are optional groups. Downloads need network access
-(Settings → Privacy), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
+(Settings → General → Network & server), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
 8 connections at once (several times faster than one stream on most connections), and the progress line shows
 the speed and time left. **Cancel** — or a dropped connection, or quitting — keeps every finished piece: the
 button then reads **Resume** and carries on from there (each piece is retried a few times before giving up).
@@ -142,7 +142,7 @@ corner to resize); give text boxes their literal text (new lines become line bre
 caption. **Profile** sets model + Turbo + steps in one pick — *Draft — fastest* (SFT + akhaliq 2-step),
 *Fast — 4 steps* (SFT + akhaliq 4-step; the default), *8 steps — lodestones* (SFT + lodestones `lora_latest`
 at 0.7), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
-greyed out; **Save current as profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
+greyed out; **Save Current as Profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
 for that family (default: the first) — Off gives the full 50-step CFG sampling with shift, negative prompt and SLG.
 The LoRA menu likewise offers only LoRAs marked for the model's family. Images are
 saved with a JSON sidecar to `~/Pictures/MossForge` (Settings → Output) and listed in Gallery. Settings
@@ -153,7 +153,7 @@ server as `moss-mlx serve`, sharing the app's GPU queue.
 inspector edits the selected file's properties — a DiT's family; a LoRA's families (SFT / Base / both), whether
 it's a Turbo LoRA and its recipe (steps, sampler, adapter files), default strength, slider range, source and notes — saved in a
 `.mfmeta.json` sidecar beside it, and renames it, moves it to another subfolder (sidecar and adapters follow),
-reveals it or moves it to the Trash. **Import…** takes a DiT, a LoRA (moved by default, or copied), an all-in-one
+reveals it or moves it to the Trash. The toolbar has **Get Models…**, **Import…** and **Rescan**; **Import…** takes a DiT, a LoRA (moved by default, or copied), an all-in-one
 checkpoint (its DiT is extracted; the baked VAE/text encoder are ignored) or a diffusers `transformer/` folder (its
 shards are merged; split q/k/v load as-is). A DiT saved by Forge's checkpoint merger (every tensor under
 `model.diffusion_model.`, nothing else in the file) is a plain DiT: drop it in `diffusion_models/` and pick it. The shared VAE, text encoder and tokenizer are set in **Settings →
@@ -192,13 +192,24 @@ toggle); the chips above the grid filter by collection. **Dataset** (above the g
 visible images (all, or the active collection); the multi-select pane does the same for a selection. Batch
 captioning runs the on-device captioner image after image (~15–20 s each; already-captioned images are skipped
 unless *Re-caption* is on). **Export** writes `name.png` + `name.txt` (kohya / ai-toolkit), caption length of your
-choice (else the prompt), optional trigger word, never overwriting. **Caption a folder of images…** writes
+choice (else the prompt), optional trigger word, never overwriting. **Caption a Folder of Images…** writes
 `name.txt` beside every image in any folder (training sets for Phase 7), passing an existing `.txt` as the
 reference to correct.
 
 **Splitters** behave the same on every screen (Generate form | preview, Gallery grid | detail, Gallery image |
 details, Models list | inspector, and the grips under the prompt and the layout canvas): drag to resize, positions
 are remembered, double-click a splitter to reset it.
+
+**Layout** is the same on every screen: the screen's main action (Generate, Build, Train, Start) is the
+prominent button at the bottom right and answers ⌘↩; buttons for the whole screen (Gallery, Models, Character
+Studio) sit in the window toolbar; ⌘1…⌘8 switch screens and ⌘, opens Settings.
+
+**Text boxes** follow one rule. Anything you write in sentences — the prompt, negative prompt, layout caption,
+a box's caption and literal text, the character description, model notes, the Settings → Prompts instructions and
+their test inputs — is a multi-line box: Return starts a new line, and the grip under it drags its height
+(remembered; double-click resets). Boxes repeated in a list (Character Studio seed rows and results, Train test
+prompts and slider prompts) grow with their text instead. Names, trigger words, numbers, URLs and file names are
+one-line fields. The Help question box is a chat composer: Return sends, ⌥Return adds a line.
 
 **Gallery** selects like Finder: click, ⌘-click to toggle, ⇧-click for a range, ⌘A (or the toolbar) for all.
 ⌘⌫, the toolbar trash, the detail pane's trash or the right-click menu move the selection — images and their JSON
@@ -215,10 +226,10 @@ scenario; every row is enhanced into *N* prompts (**Variations per row**, 1–8)
 angle (front, three-quarter left/right, profile, low, high, candid, over the shoulder), then rendered with its own
 32-bit seed. Close shots are 1:1, body shots 2:3, the action row 3:2, at the **Size** you pick (1–2 MP; full-body
 faces are small, so more pixels keep them sharper). Model, Turbo, sampling and style LoRAs come from Generate.
-**Write prompts** lets you read and edit them first; **Build** writes and renders in one go. The default 6 × 5 = 30
+**Write Prompts** lets you read and edit them first; **Build** (bottom right, ⌘↩) writes and renders in one go. The default 6 × 5 = 30
 images is a pool: character LoRAs train best on about 20–25 varied images (15 at the least), so cull the ones that
 look least alike — right-click → **Move to Trash** marks the row removed and it is never re-rendered — then
-**Export Dataset…** writes what's left as `name.png` + `name.txt` (`trigger, prompt`), ready for Train → LoRA type
+**Export Dataset…** (toolbar, beside **Open Gallery**) writes what's left as `name.png` + `name.txt` (`trigger, prompt`), ready for Train → LoRA type
 *Character*. A **reference photo** (drop it next to the description) makes the character far more consistent:
 every row restages that person through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
 preferred because it restages; Edit-HQ keeps the photo's framing. **Strength** (default 0.7) is that LoRA's

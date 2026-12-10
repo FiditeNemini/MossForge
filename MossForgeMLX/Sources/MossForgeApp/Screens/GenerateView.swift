@@ -62,7 +62,7 @@ struct GenerateView: View {
                     Label("Editing \(store.editing?.source.lastPathComponent ?? "")", systemImage: "pencil.and.outline")
                         .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Stop editing") { store.stopEditing() }
+                    Button("Stop Editing") { store.stopEditing() }
                 }
                 Text(coverage == 0
                     ? "Change a box's text or caption, move it, add a box or delete one — only those areas are redrawn; the rest of the image stays exactly as it is. Same seed, model and settings as the original."
@@ -84,16 +84,12 @@ struct GenerateView: View {
                 .tweakable("generate.prompt.mode")
                 enhanceButtons.tweakable("generate.prompt.enhance")
                 if !store.draft.useLayout {
-                    TextEditor(text: $store.draft.prompt)
-                        .font(.body)
-                        .resizableHeight("generate.prompt", default: 140, range: 70...700)
-                        .overlay(alignment: .topLeading) {
-                            if store.draft.prompt.isEmpty {
-                                Text("Describe the image. Write visible text literally, in quotes — MOSS renders it.")
-                                    .foregroundStyle(.tertiary).padding(6).allowsHitTesting(false)
-                            }
-                        }
-                        .tweakable("generate.prompt.editor")
+                    ProseEditor(
+                        text: $store.draft.prompt,
+                        placeholder: "Describe the image. Write visible text literally, in quotes — MOSS renders it.",
+                        sizing: .resizable(key: "generate.prompt", default: 140, range: 70...700)
+                    )
+                    .tweakable("generate.prompt.editor")
                 }
             }
         } label: { Label("Prompt", systemImage: "text.cursor") }
@@ -105,7 +101,7 @@ struct GenerateView: View {
             Button { store.enhance(layout: false) } label: { Label("Enhance", systemImage: "wand.and.stars") }
                 .disabled(store.draft.useLayout || busy)
                 .help("Rewrite the prompt as a detailed MOSS-Image caption (Qwen3.5, on device)")
-            Button { store.enhance(layout: true) } label: { Label("Layout from prompt", systemImage: "rectangle.3.group") }
+            Button { store.enhance(layout: true) } label: { Label("Layout from Prompt", systemImage: "rectangle.3.group") }
                 .disabled(busy)
                 .help("Draft text and object boxes on the layout canvas for the current size")
             Spacer()
@@ -130,8 +126,8 @@ struct GenerateView: View {
                     .tweakable("generate.layout.canvas")
                 LayoutInspector(draft: $store.layout).tweakable("generate.layout.inspector")
                 HStack {
-                    Button { addBox(.text) } label: { Label("Text box", systemImage: "textformat") }
-                    Button { addBox(.object) } label: { Label("Object box", systemImage: "square.dashed") }
+                    Button { addBox(.text) } label: { Label("Text Box", systemImage: "textformat") }
+                    Button { addBox(.object) } label: { Label("Object Box", systemImage: "square.dashed") }
                     Spacer()
                     Text("\(store.layout.items.count) box\(store.layout.items.count == 1 ? "" : "es")").font(.caption).foregroundStyle(.secondary)
                 }
@@ -211,7 +207,7 @@ struct GenerateView: View {
                     }
                 }
                 Divider()
-                Button("Save current as profile…") { profileName = ""; namingProfile = true }
+                Button("Save Current as Profile…") { profileName = ""; namingProfile = true }
                 if !store.settings.profiles.isEmpty {
                     Menu("Delete") {
                         ForEach(store.settings.profiles) { p in Button(p.name, role: .destructive) { store.deleteProfile(p.id) } }
@@ -280,7 +276,9 @@ struct GenerateView: View {
                     slider("Shift", $store.draft.shift, 1...10, step: 0.5, format: "%.1f")
                     Toggle("Skip block 22 in the negative branch (official SLG)", isOn: $store.draft.skipBlock22)
                         .tweakable("generate.sampling.slg")
-                    TextField("Negative prompt", text: $store.draft.negativePrompt, axis: .vertical).lineLimit(1...3)
+                    ProseEditor(
+                        text: $store.draft.negativePrompt, placeholder: "Negative prompt",
+                        sizing: .resizable(key: "generate.negative", default: ProseEditor.height(lines: 2), range: 30...300))
                         .tweakable("generate.sampling.negative")
                 }
                 HStack {

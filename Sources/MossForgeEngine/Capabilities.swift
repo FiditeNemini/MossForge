@@ -41,6 +41,16 @@ public protocol TextChatting: Sendable {
     func chat(_ request: ChatRequest, progress: ProgressHandler?, onText: TextStreamHandler?) async throws -> String
 }
 
+/// Find where a caption's phrases are in an image (ostris caption_grounding_2B): boxes per phrase.
+public protocol RegionGrounding: Sendable {
+    func ground(_ request: GroundingRequest, progress: ProgressHandler?) async throws -> GroundingResult
+}
+
+/// Refine boxes into object masks (WeVisOne-VL-4B click/text segmentation).
+public protocol ImageSegmenting: Sendable {
+    func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult
+}
+
 /// Identify a checkpoint (DiT / encoder / VAE / LoRA / Turbo sampler) from its header.
 public protocol ModelInspecting: Sendable {
     func inspectModel(_ url: URL) async throws -> MossModelKind
@@ -60,9 +70,12 @@ public struct EngineCapabilities: OptionSet, Sendable {
     public static let modelTooling = EngineCapabilities(rawValue: 1 << 7)
     public static let loRATraining = EngineCapabilities(rawValue: 1 << 8)
     public static let chat = EngineCapabilities(rawValue: 1 << 9)
+    public static let grounding = EngineCapabilities(rawValue: 1 << 10)
+    public static let segmentation = EngineCapabilities(rawValue: 1 << 11)
 
     public static let all: EngineCapabilities = [
         .imageGeneration, .promptEnhancing, .modelInspection, .loRAApply, .turboSampling, .upscaling, .captioning, .modelTooling, .loRATraining, .chat,
+        .grounding, .segmentation,
     ]
 
     public var names: [String] {
@@ -70,12 +83,15 @@ public struct EngineCapabilities: OptionSet, Sendable {
             (Self.imageGeneration, "generate"), (.promptEnhancing, "enhance"), (.modelInspection, "inspect"),
             (.loRAApply, "lora"), (.turboSampling, "turbo"), (.upscaling, "upscale"), (.captioning, "caption"),
             (.modelTooling, "tools"), (.loRATraining, "train"), (.chat, "chat"),
+            (.grounding, "ground"), (.segmentation, "segment"),
         ].compactMap { contains($0.0) ? $0.1 : nil }
     }
 }
 
 /// A compute backend. `StubBackend` is the default; the MLX backend lives in `MossForgeMLX`.
-public protocol EngineBackend: ImageGenerating, PromptEnhancing, ModelInspecting, ImageUpscaling, ImageCaptioning, ModelTooling, LoRATraining, TextChatting {
+public protocol EngineBackend: ImageGenerating, PromptEnhancing, ModelInspecting, ImageUpscaling, ImageCaptioning, ModelTooling, LoRATraining, TextChatting,
+    RegionGrounding, ImageSegmenting
+{
     var capabilities: EngineCapabilities { get }
     /// Short identifier, e.g. "stub" or "mlx".
     var name: String { get }
@@ -93,6 +109,16 @@ extension EngineBackend {
     /// No language model by default (the stub); `MossBackend` runs Qwen3.5.
     public func chat(_ request: ChatRequest, progress: ProgressHandler?, onText: TextStreamHandler?) async throws -> String {
         throw EngineError.notImplemented(capability: "chat")
+    }
+
+    /// No grounding model by default; `MossBackend` runs caption_grounding_2B.
+    public func ground(_ request: GroundingRequest, progress: ProgressHandler?) async throws -> GroundingResult {
+        throw EngineError.notImplemented(capability: "region grounding")
+    }
+
+    /// No segmenter by default (Find region then uses the grounding boxes).
+    public func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult {
+        throw EngineError.notImplemented(capability: "segmentation")
     }
 
     /// Header inspection is pure logic — every backend gets it for free.

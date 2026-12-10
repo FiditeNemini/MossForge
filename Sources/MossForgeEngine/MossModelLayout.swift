@@ -9,6 +9,7 @@ public enum MossModelLayout {
         case sftDiT, baseDiT, textEncoder, tokenizer, vae
         case turboLoRA
         case vosrDiT, vosrDINOv2, vosrVAE
+        case groundingModel, segmentationModel
 
         public var id: String { rawValue }
 
@@ -23,6 +24,8 @@ public enum MossModelLayout {
             case .vosrDiT: "VOSR2 upscaler"
             case .vosrDINOv2: "DINOv2-L (VOSR2)"
             case .vosrVAE: "Qwen-Image VAE (VOSR2)"
+            case .groundingModel: "Caption grounding 2B (Find region)"
+            case .segmentationModel: "WeVisOne-VL-4B segmenter (Find region)"
             }
         }
 
@@ -35,6 +38,7 @@ public enum MossModelLayout {
             case .vae: "generation"
             case .turboLoRA: "Turbo"
             case .vosrDiT, .vosrDINOv2, .vosrVAE: "VOSR2 upscale"
+            case .groundingModel, .segmentationModel: "Edit → Find region"
             }
         }
 
@@ -51,6 +55,9 @@ public enum MossModelLayout {
             case .vosrDiT: [UpscaleModels.vosrDiT]
             case .vosrDINOv2: [UpscaleModels.vosrDINOv2]
             case .vosrVAE: [UpscaleModels.vosrVAE]
+            // Folders as downloaded from Hugging Face (weights + tokenizer + config side by side).
+            case .groundingModel: ["grounding/caption_grounding_2B/ostris_caption_grounding_2B.safetensors"]
+            case .segmentationModel: ["segmentation/WeVisOne-VL-4B/model.safetensors"]
             }
         }
 

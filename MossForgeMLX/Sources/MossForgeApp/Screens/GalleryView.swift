@@ -71,7 +71,7 @@ struct GalleryView: View {
                     exporting = DatasetExportJob(title: "Export \(scope)", images: store.visibleGallery, captions: true)
                 }
                 Divider()
-                Button("Caption a folder of images…") { pickFolderToCaption() }
+                Button("Caption a Folder of Images…") { pickFolderToCaption() }
             } label: {
                 Label("Dataset", systemImage: "square.stack.3d.up")
             }
@@ -174,7 +174,7 @@ struct GalleryView: View {
                 }
             }
             if !store.allCollections.isEmpty { Divider() }
-            Button("New collection…") { newCollection = ""; naming = images }
+            Button("New Collection…") { newCollection = ""; naming = images }
         }
     }
 

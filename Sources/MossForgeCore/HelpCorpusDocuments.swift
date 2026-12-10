@@ -21,7 +21,7 @@ extension HelpCorpus {
             bundle). **Essentials** (15.5 GB: the 4-step Turbo SFT model — SFT with akhaliq's 4-step LoRA built in, int8·convrot —
             plus the Qwen3.5 encoder + tokenizer and FLUX.2 VAE) is enough to generate; SFT bf16, Base bf16, the akhaliq
             4-step and lodestones 8-step (`lora_latest`) LoRAs for SFT, and lodestones' Base Turbo are optional groups. Downloads need network access
-            (Settings → Privacy), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
+            (Settings → General → Network & server), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
             8 connections at once (several times faster than one stream on most connections), and the progress line shows
             the speed and time left. **Cancel** — or a dropped connection, or quitting — keeps every finished piece: the
             button then reads **Resume** and carries on from there (each piece is retried a few times before giving up).
@@ -150,7 +150,7 @@ extension HelpCorpus {
             caption. **Profile** sets model + Turbo + steps in one pick — *Draft — fastest* (SFT + akhaliq 2-step),
             *Fast — 4 steps* (SFT + akhaliq 4-step; the default), *8 steps — lodestones* (SFT + lodestones `lora_latest`
             at 0.7), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
-            greyed out; **Save current as profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
+            greyed out; **Save Current as Profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
             for that family (default: the first) — Off gives the full 50-step CFG sampling with shift, negative prompt and SLG.
             The LoRA menu likewise offers only LoRAs marked for the model's family. Images are
             saved with a JSON sidecar to `~/Pictures/MossForge` (Settings → Output) and listed in Gallery. Settings
@@ -161,7 +161,7 @@ extension HelpCorpus {
             inspector edits the selected file's properties — a DiT's family; a LoRA's families (SFT / Base / both), whether
             it's a Turbo LoRA and its recipe (steps, sampler, adapter files), default strength, slider range, source and notes — saved in a
             `.mfmeta.json` sidecar beside it, and renames it, moves it to another subfolder (sidecar and adapters follow),
-            reveals it or moves it to the Trash. **Import…** takes a DiT, a LoRA (moved by default, or copied), an all-in-one
+            reveals it or moves it to the Trash. The toolbar has **Get Models…**, **Import…** and **Rescan**; **Import…** takes a DiT, a LoRA (moved by default, or copied), an all-in-one
             checkpoint (its DiT is extracted; the baked VAE/text encoder are ignored) or a diffusers `transformer/` folder (its
             shards are merged; split q/k/v load as-is). A DiT saved by Forge's checkpoint merger (every tensor under
             `model.diffusion_model.`, nothing else in the file) is a plain DiT: drop it in `diffusion_models/` and pick it. The shared VAE, text encoder and tokenizer are set in **Settings →
@@ -200,13 +200,24 @@ extension HelpCorpus {
             visible images (all, or the active collection); the multi-select pane does the same for a selection. Batch
             captioning runs the on-device captioner image after image (~15–20 s each; already-captioned images are skipped
             unless *Re-caption* is on). **Export** writes `name.png` + `name.txt` (kohya / ai-toolkit), caption length of your
-            choice (else the prompt), optional trigger word, never overwriting. **Caption a folder of images…** writes
+            choice (else the prompt), optional trigger word, never overwriting. **Caption a Folder of Images…** writes
             `name.txt` beside every image in any folder (training sets for Phase 7), passing an existing `.txt` as the
             reference to correct.
 
             **Splitters** behave the same on every screen (Generate form | preview, Gallery grid | detail, Gallery image |
             details, Models list | inspector, and the grips under the prompt and the layout canvas): drag to resize, positions
             are remembered, double-click a splitter to reset it.
+
+            **Layout** is the same on every screen: the screen's main action (Generate, Build, Train, Start) is the
+            prominent button at the bottom right and answers ⌘↩; buttons for the whole screen (Gallery, Models, Character
+            Studio) sit in the window toolbar; ⌘1…⌘8 switch screens and ⌘, opens Settings.
+
+            **Text boxes** follow one rule. Anything you write in sentences — the prompt, negative prompt, layout caption,
+            a box's caption and literal text, the character description, model notes, the Settings → Prompts instructions and
+            their test inputs — is a multi-line box: Return starts a new line, and the grip under it drags its height
+            (remembered; double-click resets). Boxes repeated in a list (Character Studio seed rows and results, Train test
+            prompts and slider prompts) grow with their text instead. Names, trigger words, numbers, URLs and file names are
+            one-line fields. The Help question box is a chat composer: Return sends, ⌥Return adds a line.
 
             **Gallery** selects like Finder: click, ⌘-click to toggle, ⇧-click for a range, ⌘A (or the toolbar) for all.
             ⌘⌫, the toolbar trash, the detail pane's trash or the right-click menu move the selection — images and their JSON
@@ -223,10 +234,10 @@ extension HelpCorpus {
             angle (front, three-quarter left/right, profile, low, high, candid, over the shoulder), then rendered with its own
             32-bit seed. Close shots are 1:1, body shots 2:3, the action row 3:2, at the **Size** you pick (1–2 MP; full-body
             faces are small, so more pixels keep them sharper). Model, Turbo, sampling and style LoRAs come from Generate.
-            **Write prompts** lets you read and edit them first; **Build** writes and renders in one go. The default 6 × 5 = 30
+            **Write Prompts** lets you read and edit them first; **Build** (bottom right, ⌘↩) writes and renders in one go. The default 6 × 5 = 30
             images is a pool: character LoRAs train best on about 20–25 varied images (15 at the least), so cull the ones that
             look least alike — right-click → **Move to Trash** marks the row removed and it is never re-rendered — then
-            **Export Dataset…** writes what's left as `name.png` + `name.txt` (`trigger, prompt`), ready for Train → LoRA type
+            **Export Dataset…** (toolbar, beside **Open Gallery**) writes what's left as `name.png` + `name.txt` (`trigger, prompt`), ready for Train → LoRA type
             *Character*. A **reference photo** (drop it next to the description) makes the character far more consistent:
             every row restages that person through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
             preferred because it restages; Edit-HQ keeps the photo's framing. **Strength** (default 0.7) is that LoRA's
@@ -383,7 +394,7 @@ extension HelpCorpus {
 
             Write in natural language (English works best; Chinese is supported) or tags. Put visible text **literally, in
             quotes**, and keep its line breaks — MOSS renders the text you give it. **Enhance** rewrites a short prompt into
-            the detailed caption style MOSS was trained on (Qwen3.5, on device); **Layout from prompt** drafts text and object
+            the detailed caption style MOSS was trained on (Qwen3.5, on device); **Layout from Prompt** drafts text and object
             boxes on the layout canvas. Long, specific captions generally beat short ones.
 
             ### Editing the model's instructions (Settings → Prompts)
@@ -392,16 +403,16 @@ extension HelpCorpus {
             the prompt enhancer's rules, its caption and layout answer formats (`{width}` / `{height}` become the canvas),
             the captioner (`{{reference}}` becomes an existing caption, or `(none)`) and the concept designer behind
             Suggest on the Train screen. Edits save as you type and apply to the app — the local server and the CLIs keep the built-in prompts.
-            An edited prompt is marked *edited*; **Reset** restores one, **Reset all** every one, and a prompt left blank uses
+            An edited prompt is marked *edited*; **Reset** restores one, **Reset All** every one, and a prompt left blank uses
             the built-in. Only your edits are kept, so a prompt you never touched picks up improvements in later versions.
 
-            To tune one, edit it and press **Try it**: it runs the prompt on the **Test input** under the editor and shows the
+            To tune one, edit it and press **Try It**: it runs the prompt on the **Test input** under the editor and shows the
             answer and how long it took. The test input starts as a sample — an idea to enhance, or an "X to Y" request —
-            and you can change it to whatever you're testing (**Reset input** brings the sample back). For the captioner, choose
+            and you can change it to whatever you're testing (**Reset Input** brings the sample back). For the captioner, choose
             the image (the newest gallery image by default) and optionally type an existing caption to stand in for
             `{{reference}}`. The answer is an enhanced caption, the layout JSON, the three captions, or four labelled lines. The
-            enhancer and captioner answers must stay valid JSON in the shape the format asks for; if not, Try it shows the error
-            (after one automatic retry). Try it needs the MLX backend and queues behind any running GPU job.
+            enhancer and captioner answers must stay valid JSON in the shape the format asks for; if not, Try It shows the error
+            (after one automatic retry). Try It needs the MLX backend and queues behind any running GPU job.
 
             ## Layout
 
@@ -440,7 +451,7 @@ extension HelpCorpus {
               and VOSR2 unload the DiT first, and the next image reloads it.
 
             The text encoder, Enhance, Caption and Help are one Qwen3.5 model loaded once and shared (about 19 GB with its
-            vision part), so going from *Layout from prompt* to Generate, or from Caption to Help, doesn't load it again.
+            vision part), so going from *Layout from Prompt* to Generate, or from Caption to Help, doesn't load it again.
 
             The line under the picker says what your choice means on this Mac. **Unload models after N idle minutes** gives all
             of it back when you stop, whichever you pick. On M1/M2 Macs (no bf16 hardware) the DiT runs in fp16, which is also
@@ -561,7 +572,7 @@ extension HelpCorpus {
 
             ## Test images at every checkpoint
 
-            Under **Test images**, give up to three prompts — or press **Suggest from captions** and Qwen3.5 reads your
+            Under **Test images**, give up to three prompts — or press **Suggest from Captions** and Qwen3.5 reads your
             captions and writes three: one close to the training images, one in a new scene, one harder test. They are
             rendered **before training**, at **every save** and at the **end**, with the **same seed** each time, so each row
             in the bottom half of the progress pane differs only by what the LoRA has learned (drag the splitter between the loss chart
@@ -678,7 +689,7 @@ extension HelpCorpus {
             The banner shows how much of the image will be redrawn. Press **Redraw changes**: only the changed boxes (plus a
             one-cell margin, so the edit blends in) are generated again; everything else stays **exactly** as it was. The
             result is saved as a new image (the sidecar records `edited_from`), and it becomes the starting point for the next
-            edit, so you can make several changes in turn. **Stop editing** returns to normal generation.
+            edit, so you can make several changes in turn. **Stop Editing** returns to normal generation.
 
             Tips:
 
@@ -723,6 +734,20 @@ extension HelpCorpus {
             pixel for pixel at the end (Edit in Layout's mechanism), on the 16 px token grid with a one-cell feather. The
             mask belongs to that Picture 1 and follows size changes. CLI: `--edit picture1.png --edit-mask mask.png` (white =
             change) with `--reference picture1.png`.
+
+            **Find region (fill the mask from words).** At the top of the Mask… painter, type what to change — a phrase
+            ("the left cat", "the tablecloth") or the instruction itself ("remove the left cat") — and press **Find**. The
+            on-device grounding model (ostris caption_grounding_2B, ~5 GB, about 3 s once loaded) finds it and adds its box to
+            the mask; paint or erase to touch it up, then **Use Mask**. Words like *left / right / top / bottom / biggest /
+            smallest / middle* pick one of several matches; without one, every match is masked. The model reads captions,
+            not commands, so the edit verb is dropped first ("replace the red car with a bicycle" looks for "the red car").
+            When `models/segmentation/WeVisOne-VL-4B/` is installed (tencent/WeVisOne-VL-4B, ~9.7 GB, plus a one-time
+            `mask_decoder.safetensors` made by `python3 -I Scripts/segment_ref.py`), each box is then outlined: the mask follows
+            the object's shape (status "outlined") instead of its box ("boxes"), so less of the picture is redrawn. It needs
+            `models/grounding/caption_grounding_2B/` (the Hugging Face repo's files: weights, tokenizer, config); without it
+            the Find row is shown but reports the missing model. CLI: `moss-mlx find-region picture.png --instruction "remove
+            the left cat" --mask-out mask.png`, then use that mask with `--edit-mask`; `moss-mlx ground picture.png --caption
+            "…"` lists every phrase's boxes.
 
             **Several references.** Up to four. Name each in the instruction ("the snake from picture 2 around the shoulders
             of the woman in picture 1"). Compositing is these LoRAs' weak spot — they were trained on single-image edits —
@@ -858,7 +883,7 @@ extension HelpCorpus {
 
             Gallery → select an image → **Caption** (pick Long / Medium / Short to display). Several images, a collection or
             all of them: **Caption…** in the multi-select pane, or the **Dataset** menu above the grid — one after another,
-            skipping already-captioned images unless *Re-caption* is on. **Dataset → Caption a folder of images…** writes
+            skipping already-captioned images unless *Re-caption* is on. **Dataset → Caption a Folder of Images…** writes
             kohya `name.txt` files (optional trigger word) beside every image in a folder. The full answer is saved in the
             image's JSON sidecar under `caption`; a non-layout prompt from the sidecar is passed as the reference.
 
@@ -1418,6 +1443,30 @@ extension HelpCorpus {
             helpers; the mask is resampled when the output size changes. Character Studio's reference photo is one more
             reference per row through `AppStore.characterEditLoRA` (Moss-Image-Edit layout first) with
             `CharacterDatasetPlan.referencePrompt`.
+
+            **Find region (edit grounding).** `MossEngine.findRegion(RegionRequest)`: `CaptionGrounding.target(fromInstruction:)`
+            strips the edit verb → `ground(GroundingRequest)` (capability `.grounding`, `RegionGrounding`) → `CaptionGrounding.pick`
+            (the phrase sharing most content words) → `select` (spatial word picks one instance) → `tokenMask` on the source's
+            16 px grid, or, with `.segmentation` (`ImageSegmenting`; the stub draws ellipses), the
+            segmenter's union mask resampled and `dilated(by: margin)`. All pure logic is in Core `CaptionGrounding.swift`
+            (Swift Testing). MLX: `MossGrounder` = ostris/caption_grounding_2B (Qwen3.5-2B fine-tune) on the existing Qwen3.5
+            port — `Qwen35TextConfig` from the header (24 layers, 2048, 8/2 heads × 256, DeltaNet 16/16 × 128),
+            `QwenVisionConfig.fromHeader` (depth 24, hidden 1024, MLP 4096, merger → 2048), `embeddingTable` as the tied
+            `lm_head`, the captioner's prefill + M-RoPE, greedy until `<|im_end|>`. Prompt: image then numbered caption, no
+            system prompt, `<think>\n\n</think>\n\n`. Parity: `Scripts/grounding_ref.py` → `moss-mlx grounding-parity`.
+            App: one row in `EditMaskSheet` + `AppStore+FindRegion.swift`; the found mask is max-merged into the painted one.
+
+            **Segmenter (box → outline).** `MossSegmenter` = tencent/WeVisOne-VL-4B (Qwen3-VL-4B + a 9.6M-param decoder);
+            `MossBackend` advertises `.segmentation` when `segmentation/WeVisOne-VL-4B/model.safetensors` and its
+            `mask_decoder.safetensors` exist. No generation: Core `WeVisOneSegmentation.chat` teacher-forces
+            `<ref>phrase</ref><box><x1><y1><x2><y2><OBJ></box>` with the grounding boxes, one forward of `QwenVisionTower`
+            (Qwen3-VL config: DeepStack mergers at blocks 5/11/17, taps 5/11/17/23) + `Qwen3VLText` (36 layers, M-RoPE
+            [24,20,20], DeepStack injected after layers 0–2) gives each `<OBJ>`'s pre-norm last hidden state. `WeVisOneDecoder`
+            (F32, NHWC): input projections + 3 conv encoder layers over the four same-grid levels, 6 DINO layers (self-attention
+            + box-guided deformable cross-attention as a bilinear gather), FPN + RGB stem pixel fusion at S/2, dynamic mask
+            kernel, then the S/4 → S/2 → S/1 alpha cascade on a 1024² canvas; sigmoid, bilinear to the photo. CPU tables
+            (resize / adaptive-pool matrices, merge-block un-shuffle, box Fourier code with accurate sines, sine positions) are
+            Engine `WeVisOneMath`. Parity: `Scripts/segment_ref.py` → `moss-mlx segment-parity`.
 
             ## Upscaling: VOSR2, ESRGAN and SPAN
 

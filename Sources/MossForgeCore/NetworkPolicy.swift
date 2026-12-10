@@ -2,9 +2,9 @@
 /// surfaces are the optional resident HTTP server (ingress) and future model
 /// downloads (egress). This value type centralises the decision so every call site
 /// — the server's bind host, a would-be downloader — asks the same gate, and the
-/// Settings → Privacy toggle has a single, observable meaning.
+/// Settings → General → Network & server toggle has a single, observable meaning.
 public struct NetworkPolicy: Sendable, Equatable, Codable {
-    /// Master switch (Settings → Privacy → "Allow network access"). Off by default:
+    /// Master switch (Settings → General → Network & server → "Allow network access"). Off by default:
     /// the app is fully usable with zero network activity.
     public var egressAllowed: Bool
 

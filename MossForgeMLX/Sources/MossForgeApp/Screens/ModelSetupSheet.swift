@@ -48,7 +48,7 @@ struct ModelSetupSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("Allow network access", isOn: $store.settings.egressEnabled)
                         .onChange(of: store.settings.egressEnabled) { _, on in if on { load() } }
-                    Text("MossForge stays offline until you allow it (Settings → Privacy). This also lets the resident server answer on your network.")
+                    Text("MossForge stays offline until you allow it (Settings → General → Network & server). This also lets the resident server answer on your network.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .tweakable("setup.network")

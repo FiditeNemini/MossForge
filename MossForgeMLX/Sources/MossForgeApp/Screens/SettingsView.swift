@@ -95,7 +95,7 @@ struct SettingsView: View {
                     .tweakable("settings.diagnostics")
                 if store.settings.diagnosticsEnabled {
                     HStack {
-                        Button("Write feedback…") { store.help.tab = .feedback; store.selection = .help }
+                        Button("Write Feedback…") { store.help.tab = .feedback; store.selection = .help }
                         Button("Clear log (\(store.help.diagnosticsLog.entries.count) events)") { store.help.diagnosticsLog.clear() }
                             .disabled(store.help.diagnosticsLog.entries.isEmpty)
                     }
