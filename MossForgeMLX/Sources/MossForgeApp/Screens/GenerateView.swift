@@ -394,7 +394,7 @@ struct GenerateView: View {
                     Button("Cancel", role: .cancel) { store.cancel() }
                 }
                 Button { store.generate() } label: {
-                    Label(store.editing != nil ? "Redraw changes" : "Generate", systemImage: store.editing != nil ? "pencil.and.outline" : "sparkles").frame(minWidth: 110)
+                    Label(store.editing != nil ? "Redraw Changes" : "Generate", systemImage: store.editing != nil ? "pencil.and.outline" : "sparkles").frame(minWidth: 110)
                 }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)

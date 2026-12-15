@@ -157,7 +157,12 @@ extension HelpCorpus {
             also chooses the models folder, theme, LAN access, server port, memory (what stays loaded) and idle unload; Server starts the same HTTP
             server as `moss-mlx serve`, sharing the app's GPU queue.
 
-            **Models** lists your diffusion models (`models/diffusion_models/`) and LoRAs (`models/lora/`, any subfolder). The
+            **Models** lists your diffusion models (`models/diffusion_models/`) and LoRAs (`models/lora/`, any subfolder),
+            grouped by folder. Click a folder to collapse or expand it; drag its header onto another folder to take that place
+            (or right-click → **Move Up** / **Move Down**, **Collapse All Folders**). The arrangement is remembered and is only the
+            list's: nothing moves on disk. The **search box** (⌘F, Esc clears) shows only matching files and their folders. It
+            looks in names, folders, families, Turbo steps, precision and notes; every word must match, `*` stands for any text
+            and `?` for one character (`turbo*sft`). The
             inspector edits the selected file's properties — a DiT's family; a LoRA's families (SFT / Base / both), whether
             it's a Turbo LoRA and its recipe (steps, sampler, adapter files), default strength, slider range, source and notes — saved in a
             `.mfmeta.json` sidecar beside it, and renames it, moves it to another subfolder (sidecar and adapters follow),
@@ -686,7 +691,7 @@ extension HelpCorpus {
               prompt (no layout), this is how you pick the area — the prompt becomes the layout's caption.
             - **Move or delete a box**: the old and new places are redrawn.
 
-            The banner shows how much of the image will be redrawn. Press **Redraw changes**: only the changed boxes (plus a
+            The banner shows how much of the image will be redrawn. Press **Redraw Changes**: only the changed boxes (plus a
             one-cell margin, so the edit blends in) are generated again; everything else stays **exactly** as it was. The
             result is saved as a new image (the sidecar records `edited_from`), and it becomes the starting point for the next
             edit, so you can make several changes in turn. **Stop Editing** returns to normal generation.

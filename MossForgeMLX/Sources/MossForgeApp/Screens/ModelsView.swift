@@ -3,8 +3,10 @@ import MossForgeCore
 import MossForgeEngine
 import SwiftUI
 import Tweakbench
+import UniformTypeIdentifiers
 
-/// Models: the user's diffusion models (DiTs) and LoRAs, with an inspector for the selected file —
+/// Models: the user's diffusion models (DiTs) and LoRAs, grouped by folder (collapsible, dragged into any
+/// order — `ModelListLayout`) with a wildcard search (`ModelSearch`), and an inspector for the selected file —
 /// its properties (family, Turbo recipe, default strength, notes; saved in a `.mfmeta.json` sidecar)
 /// and file actions (rename, move to a subfolder, reveal, trash). Import brings in a DiT, a LoRA, an
 /// all-in-one checkpoint (its DiT is extracted) or a diffusers `transformer/` folder (shards merged).
@@ -13,6 +15,18 @@ struct ModelsView: View {
     @Environment(AppStore.self) private var store
     @State private var selected: String?
     @State private var status = ""
+    @State private var searchText = ""
+    /// Folders closed while a search is on (a search opens everything); forgotten when the text changes.
+    @State private var closedInSearch = ModelListLayout()
+    /// The folder being dragged, and the one it's over.
+    @State private var dragged: FolderRef?
+    @State private var dropTarget: FolderRef?
+    @FocusState private var searchFocused: Bool
+    /// `ModelListLayout`, remembered between launches.
+    @AppStorage("models.listLayout") private var layoutData = Data()
+
+    private var layout: ModelListLayout { ModelListLayout(data: layoutData) }
+    private var search: ModelSearch { ModelSearch(searchText) }
 
     private var items: [ModelItem] { store.library.dits + store.library.loras }
     private var selectedItem: ModelItem? { items.first { $0.id == selected } }
@@ -39,6 +53,19 @@ struct ModelsView: View {
         .sheet(item: $store.modelImportSource) { url in ImportSheet(source: url) { selected = $0 } }
         .sheet(isPresented: $store.showModelSetup) { ModelSetupSheet() }
         .onAppear { store.refreshLibrary() }
+        // An imported, moved or renamed file is selected by code: open the folder it's in.
+        .onChange(of: selected) { _, new in if let new { edit { $0.reveal(new) } } }
+        .onChange(of: searchText) { closedInSearch = ModelListLayout() }
+    }
+
+    private func edit(_ change: (inout ModelListLayout) -> Void) {
+        var new = layout
+        change(&new)
+        if new != layout { layoutData = new.data }
+    }
+
+    private func toggle(_ folder: String, _ kind: ModelItem.Kind) {
+        if search.isEmpty { edit { $0.toggle(folder, kind: kind) } } else { closedInSearch.toggle(folder, kind: kind) }
     }
 
     private var list: some View {
@@ -52,27 +79,168 @@ struct ModelsView: View {
             if !status.isEmpty {
                 Text(status).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.bottom, 6)
             }
+            searchField
+                .padding(EdgeInsets(top: 0, leading: 14, bottom: 8, trailing: 14)).tweakable("models.list.search")
             List(selection: $selected) {
-                Section("Diffusion models · \(store.library.dits.count)") {
-                    ForEach(store.library.dits) { row($0).tweakable("models.list.dit") }
-                }
-                Section("LoRAs · \(store.library.loras.count)") {
-                    ForEach(store.library.loras) { row($0).tweakable("models.list.lora") }
-                }
+                section("Diffusion models", store.library.dits, .dit)
+                section("LoRAs", store.library.loras, .lora)
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
+            .overlay {
+                if !search.isEmpty, !items.contains(where: search.matches) {
+                    ContentUnavailableView.search(text: searchText)
+                }
+            }
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search names, folders and notes (* and ? are wildcards)", text: $searchText)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onKeyPress(.escape) {
+                    guard !searchText.isEmpty else { return .ignored }
+                    searchText = ""
+                    return .handled
+                }
+                .accessibilityLabel("Search models and LoRAs")
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help("Clear the search (Esc)").accessibilityLabel("Clear Search")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.5)))
+        .help("Every word must match. * stands for any text, ? for one character: turbo*sft (⌘F)")
+        .background {
+            Button("Search Models") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private func section(_ title: String, _ all: [ModelItem], _ kind: ModelItem.Kind) -> some View {
+        let matching = all.filter(search.matches).count
+        let rows = layout.rows(all, kind: kind, search: search, closedInSearch: closedInSearch.collapsed)
+        let closed = (search.isEmpty ? layout : closedInSearch).isCollapsed(ModelListLayout.wholeKind, kind: kind)
+        // A search hides a section with no results.
+        if search.isEmpty || matching > 0 {
+            Section {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                    let folder = Self.folder(of: r)
+                    Group {
+                        switch r {
+                        case .folder(let f):
+                            folderRow(f, all, kind).tweakable("models.list.folder")
+                        case .item(let item):
+                            row(item).tweakable(kind == .dit ? "models.list.dit" : "models.list.lora")
+                                .padding(.leading, item.folder.isEmpty ? 0 : 20)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                    .tag(r.id)
+                    .overlay(alignment: .top) {
+                        if case .folder = r, landing(on: folder, all, kind) == false { insertionLine }
+                    }
+                    .overlay(alignment: .bottom) {
+                        let isLast = i + 1 == rows.count || Self.folder(of: rows[i + 1]) != folder
+                        if isLast, landing(on: folder, all, kind) == true { insertionLine }
+                    }
+                    .onDrop(of: [.plainText], delegate: FolderDrop(
+                        target: FolderRef(name: folder, kind: kind), dragged: $dragged, over: $dropTarget,
+                        accepts: { layout.landsAfter($0, onto: folder, items: all, kind: kind) != nil },
+                        move: { name in withAnimation { edit { $0.move(name, onto: folder, items: all, kind: kind) } } }))
+                }
+            } header: {
+                Button { toggle(ModelListLayout.wholeKind, kind) } label: {
+                    HStack(spacing: 6) {
+                        chevron(closed)
+                        Text("\(title) · \(search.isEmpty ? "\(all.count)" : "\(matching) of \(all.count)")")
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(closed ? "Collapsed" : "Expanded")
+                .contextMenu { foldAll(all, kind) }
+                .tweakable("models.list.section")
+            }
+        }
+    }
+
+    private static func folder(of row: ModelListRow) -> String {
+        switch row {
+        case .folder(let f): f.name
+        case .item(let item): item.folder
+        }
+    }
+
+    /// While a folder is dragged over `folder`: whether it would land after it (`nil`: not over it).
+    private func landing(on folder: String, _ all: [ModelItem], _ kind: ModelItem.Kind) -> Bool? {
+        guard let dragged, dragged.kind == kind, dropTarget == FolderRef(name: folder, kind: kind) else { return nil }
+        return layout.landsAfter(dragged.name, onto: folder, items: all, kind: kind)
+    }
+
+    private var insertionLine: some View { Capsule().fill(Color.accentColor).frame(height: 3).allowsHitTesting(false) }
+
+    private func chevron(_ closed: Bool) -> some View {
+        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .rotationEffect(.degrees(closed ? 0 : 90)).frame(width: 12)
+    }
+
+    /// A folder's header: click to collapse or expand, drag to reorder (the order is the list's, not the disk's).
+    private func folderRow(_ f: ModelListRow.Folder, _ all: [ModelItem], _ kind: ModelItem.Kind) -> some View {
+        let order = layout.folders(all, kind: kind)
+        return HStack(spacing: 6) {
+            chevron(f.isCollapsed)
+            Image(systemName: "folder").foregroundStyle(.secondary).frame(width: 16)
+            Text(f.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Text(f.matching == f.total ? "\(f.total)" : "\(f.matching) of \(f.total)")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        // `onDrag` + drop delegates rather than the list's own `onMove`, which never started next to a tap.
+        .onTapGesture { toggle(f.name, kind) }
+        .onDrag {
+            dragged = FolderRef(name: f.name, kind: kind)
+            return NSItemProvider(object: f.name as NSString)
+        }
+        .selectionDisabled()
+        .help("Click to show or hide its files; drag to reorder")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(f.isCollapsed ? "Collapsed" : "Expanded")
+        .accessibilityAction { toggle(f.name, kind) }
+        .contextMenu {
+            Button("Move Up") { edit { $0.step(f.name, by: -1, items: all, kind: kind) } }.disabled(order.first == f.name)
+            Button("Move Down") { edit { $0.step(f.name, by: 1, items: all, kind: kind) } }.disabled(order.last == f.name)
+            Divider()
+            foldAll(all, kind)
+        }
+    }
+
+    @ViewBuilder private func foldAll(_ all: [ModelItem], _ kind: ModelItem.Kind) -> some View {
+        let keys = Set(layout.folders(all, kind: kind).map { ModelListLayout.key($0, kind) })
+        Button("Collapse All Folders") {
+            if search.isEmpty { edit { $0.collapsed.formUnion(keys) } } else { closedInSearch.collapsed.formUnion(keys) }
+        }
+        .disabled(keys.isEmpty)
+        Button("Expand All Folders") {
+            if search.isEmpty { edit { $0.collapsed.subtract(keys) } } else { closedInSearch.collapsed.subtract(keys) }
+        }
+        .disabled(keys.isEmpty)
     }
 
     private func row(_ item: ModelItem) -> some View {
         HStack(spacing: 8) {
             Image(systemName: item.kind == .dit ? "cube" : item.isDistill ? "hare" : "slider.horizontal.3")
                 .foregroundStyle(.secondary).frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).lineLimit(1).truncationMode(.middle)
-                if !item.folder.isEmpty { Text(item.folder).font(.caption2).foregroundStyle(.tertiary) }
-            }
+            Text(item.name).lineLimit(1).truncationMode(.middle)
             ForEach(item.sidecar.families) { Badge(text: $0.displayName) }
             if let d = item.sidecar.distill { Badge(text: "Turbo \(d.steps)", tint: .orange) }
             if let precision = item.summary.split(separator: "·").last, item.kind == .dit {
@@ -82,7 +250,6 @@ struct ModelsView: View {
             Text(ByteCountFormatter.string(fromByteCount: item.sizeBytes, countStyle: .file))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .tag(item.id)
         .padding(.vertical, 2)
     }
 
@@ -97,6 +264,32 @@ extension AppStore {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url { modelImportSource = url }
+    }
+}
+
+/// A folder in the Models list.
+private struct FolderRef: Equatable {
+    var name: String
+    var kind: ModelItem.Kind
+}
+
+/// Drops a dragged folder header on another folder (its header or files) of the same kind.
+private struct FolderDrop: DropDelegate {
+    let target: FolderRef
+    @Binding var dragged: FolderRef?
+    @Binding var over: FolderRef?
+    let accepts: (String) -> Bool
+    let move: (String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { dragged.map { $0.kind == target.kind && accepts($0.name) } ?? false }
+    func dropEntered(info: DropInfo) { over = target }
+    func dropExited(info: DropInfo) { if over == target { over = nil } }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragged = nil; over = nil }
+        guard let dragged, validateDrop(info: info) else { return false }
+        move(dragged.name)
+        return true
     }
 }
 

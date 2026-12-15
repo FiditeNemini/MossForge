@@ -2,6 +2,14 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.16 — 2026-12-16
+
+- **Models page folders:** models and LoRAs are grouped by the folder they're in. Click a folder to collapse or expand
+  it, and drag folders into the order you like; both are remembered. Nothing moves on disk.
+- **Models page search:** a search box (⌘F) filters the list by name, folder, family, precision or notes, with `*` and
+  `?` wildcards. Folders with matches open by themselves.
+- **Polish:** Generate's edit button reads **Redraw Changes**.
+
 ## 0.2.15 — 2026-12-11
 
 - **Find region (Edit):** in the Edit mask sheet, type what to change — “the left cat” or “remove the red car” — and

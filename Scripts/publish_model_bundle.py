@@ -7,20 +7,41 @@ repo — what Models → Get Models… downloads (Settings → Folders → Model
 
 --prune deletes repo files no longer listed (after the upload, in one commit; --dry-run just lists them). Use a fresh
 --stage folder: everything in it is uploaded.
+
+A listed file missing from --models is fine when the live bundle already has it: its manifest entry (size, SHA-256)
+is reused and it isn't uploaded again, so a Mac without, say, the fused Essentials DiT can still publish a new group.
+A listed file missing locally *and* from the live manifest stops the run before anything is uploaded.
 """
 import argparse, os, shutil, subprocess, sys
 
-def stage(models, listing, out):
+def live_manifest(repo):
+    """path → file entry of the bundle on the Hub ({} for a new repo)."""
+    import json
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.utils import EntryNotFoundError, RepositoryNotFoundError
+    try:
+        return {f["path"]: f for f in json.load(open(hf_hub_download(repo, "mossforge-manifest.json")))["files"]}
+    except (EntryNotFoundError, RepositoryNotFoundError):
+        return {}
+
+def stage(models, listing, out, live):
     os.makedirs(out, exist_ok=True)
+    missing = []
     for line in open(listing):
         if not line.strip(): continue
         _, p = line.rstrip("\n").split("\t")
+        if not os.path.exists(os.path.join(models, p)):
+            if p in live: print("on the Hub, not here — reusing its entry:", p, flush=True)
+            else: missing.append(p)
+            continue
         dst = os.path.join(out, p)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if not os.path.exists(dst):
             subprocess.run(["cp", "-c", os.path.join(models, p), dst], check=True)  # APFS clone: no extra disk
+    if missing:
+        sys.exit("not in --models and not in the live bundle:\n  " + "\n  ".join(missing))
 
-def write_manifest(root, listing):
+def write_manifest(root, listing, live):
     import json, hashlib
     groups = {
      "essentials": ("Essentials", "Text encoder, tokenizer, VAE and the 4-step Turbo SFT model (akhaliq, built in) — generate straight away.", True),
@@ -29,10 +50,15 @@ def write_manifest(root, listing):
      "turbo-4step": ("Turbo LoRA for SFT (akhaliq, 4-step)", "MossForge's Turbo: stock Euler, 4 steps, CFG 1 — for the bf16 SFT model and finetunes.", False),
      "turbo-8step": ("8-step LoRA for SFT (lodestones lora_latest)", "The 8-step alternative at strength 0.7, stock Euler.", False),
      "turbo-base": ("Turbo LoRA for Base (lodestones, 8-step)", "Data-space DMD adapter bundle for the Base model.", False),
+     "find-region": ("Find region (Edit)", "caption_grounding_2B finds what you name, WeVisOne-VL-4B outlines it — Edit's Find fills the mask.", False),
     }
     files = []
     for line in open(listing):
+        if not line.strip(): continue
         g, p = line.rstrip("\n").split("\t")
+        if not os.path.exists(os.path.join(root, p)):  # reused from the live bundle (stage() checked)
+            files.append({**live[p], "group": g})
+            continue
         h = hashlib.sha256()
         with open(os.path.join(root, p), "rb") as f:
             for chunk in iter(lambda: f.read(1 << 24), b""): h.update(chunk)
@@ -77,7 +103,9 @@ models/
 ├── diffusion_models/   DiTs (+ .mfmeta.json sidecars)
 ├── text_encoders/      qwen3.5_9b_int8_convrot.safetensors, qwen3.5-9b-tokenizer/
 ├── vae/                flux2-vae.safetensors
-└── lora/<author>/      LoRAs with their supporting files and sidecars
+├── lora/<author>/      LoRAs with their supporting files and sidecars
+├── grounding/          caption_grounding_2B/ (Find region: boxes)
+└── segmentation/       WeVisOne-VL-4B/ (Find region: outlines)
 ```
 
 ## Provenance and licences
@@ -92,6 +120,8 @@ models/
 | `lora/lodestones/lodestones-8step-base*` | [lodestones/MOSS-Image-Base-8-steps-dmd](https://huggingface.co/lodestones/MOSS-Image-Base-8-steps-dmd) | Apache-2.0 |
 | `lora/akhaliq/akhaliq-4step-sft` | [akhaliq/MOSS-Image-SFT-4-steps](https://huggingface.co/akhaliq/MOSS-Image-SFT-4-steps) v2.0 | Apache-2.0 |
 | `diffusion_models/moss_image_sft_akhaliq-4step-sft_int8_convrot*` | Made by MossForge: the akhaliq 4-step LoRA (v2.0) fused into SFT bf16 in fp32, then int8 ConvRot; runs on stock Euler, 4 steps, CFG 1 | Apache-2.0 |
+| `grounding/caption_grounding_2B/` | [ostris/caption_grounding_2B](https://huggingface.co/ostris/caption_grounding_2B) (Qwen3.5-2B fine-tune; model card included) | Apache-2.0 |
+| `segmentation/WeVisOne-VL-4B/` | [tencent/WeVisOne-VL-4B](https://huggingface.co/tencent/WeVisOne-VL-4B); `mask_decoder.safetensors` is its `mask_decoder.pt` converted, unchanged weights | Apache-2.0 (`LICENSE` included) |
 
 MOSS-Image is by the OpenMOSS Team. This bundle is unofficial and not affiliated with or endorsed by OpenMOSS.
 """
@@ -108,8 +138,9 @@ if __name__ == "__main__":
     a.add_argument("--dry-run", action="store_true")
     a.add_argument("--prune", action="store_true", help="delete repo files that are no longer listed")
     args = a.parse_args()
-    stage(args.models, args.list, args.stage)
-    write_manifest(args.stage, args.list)
+    live = live_manifest(args.repo)
+    stage(args.models, args.list, args.stage, live)
+    write_manifest(args.stage, args.list, live)
     from huggingface_hub import HfApi
     api = HfApi()
     keep = {l.rstrip("\n").split("\t")[1] for l in open(args.list) if l.strip()} | {"README.md", "mossforge-manifest.json", ".gitattributes"}

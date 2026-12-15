@@ -17,7 +17,7 @@ Then change only what should change:
   prompt (no layout), this is how you pick the area — the prompt becomes the layout's caption.
 - **Move or delete a box**: the old and new places are redrawn.
 
-The banner shows how much of the image will be redrawn. Press **Redraw changes**: only the changed boxes (plus a
+The banner shows how much of the image will be redrawn. Press **Redraw Changes**: only the changed boxes (plus a
 one-cell margin, so the edit blends in) are generated again; everything else stays **exactly** as it was. The
 result is saved as a new image (the sidecar records `edited_from`), and it becomes the starting point for the next
 edit, so you can make several changes in turn. **Stop Editing** returns to normal generation.
