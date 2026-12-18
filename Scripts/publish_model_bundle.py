@@ -51,6 +51,7 @@ def write_manifest(root, listing, live):
      "turbo-8step": ("8-step LoRA for SFT (lodestones lora_latest)", "The 8-step alternative at strength 0.7, stock Euler.", False),
      "turbo-base": ("Turbo LoRA for Base (lodestones, 8-step)", "Data-space DMD adapter bundle for the Base model.", False),
      "find-region": ("Find region (Edit)", "caption_grounding_2B finds what you name, WeVisOne-VL-4B outlines it — Edit's Find fills the mask.", False),
+     "control": ("Control LoRAs (ControlNet-style)", "thedeoxen's canny / depth / pose / lineart / scribble / normal LoRAs for SFT, plus the depth, lineart and HED models that make their maps.", False),
     }
     files = []
     for line in open(listing):
@@ -90,7 +91,7 @@ Everything [MossForge](https://huggingface.co/FiditeNemini) (a native macOS stud
 you pick into place and checks every file's SHA-256. You can add more weights and LoRAs to `models/`
 later, and MossForge picks them up.
 
-This is a mirror of third-party weights, not new models. Every file keeps its original licence (all Apache-2.0).
+This is a mirror of third-party weights, not new models. Every file keeps its original licence (Apache-2.0, except the lineart model: MIT).
 
 | Group | Contents | Size | Default |
 |---|---|---|---|
@@ -105,7 +106,8 @@ models/
 ├── vae/                flux2-vae.safetensors
 ├── lora/<author>/      LoRAs with their supporting files and sidecars
 ├── grounding/          caption_grounding_2B/ (Find region: boxes)
-└── segmentation/       WeVisOne-VL-4B/ (Find region: outlines)
+├── segmentation/       WeVisOne-VL-4B/ (Find region: outlines)
+└── controlnet/         control-map extractors (depth Core ML, lineart, HED)
 ```
 
 ## Provenance and licences
@@ -122,6 +124,10 @@ models/
 | `diffusion_models/moss_image_sft_akhaliq-4step-sft_int8_convrot*` | Made by MossForge: the akhaliq 4-step LoRA (v2.0) fused into SFT bf16 in fp32, then int8 ConvRot; runs on stock Euler, 4 steps, CFG 1 | Apache-2.0 |
 | `grounding/caption_grounding_2B/` | [ostris/caption_grounding_2B](https://huggingface.co/ostris/caption_grounding_2B) (Qwen3.5-2B fine-tune; model card included) | Apache-2.0 |
 | `segmentation/WeVisOne-VL-4B/` | [tencent/WeVisOne-VL-4B](https://huggingface.co/tencent/WeVisOne-VL-4B); `mask_decoder.safetensors` is its `mask_decoder.pt` converted, unchanged weights | Apache-2.0 (`LICENSE` included) |
+| `lora/controlnet/moss_image_sft_*_control_lora` | thedeoxen's [MOSS-Image Control](https://huggingface.co/collections/thedeoxen/moss-image-control-6af2cf72de45d025aae24f88) LoRAs (canny, depth, pose, lineart, scribble, normal) | Apache-2.0 |
+| `controlnet/DepthAnythingV2SmallF16.mlpackage/` | [apple/coreml-depth-anything-v2-small](https://huggingface.co/apple/coreml-depth-anything-v2-small) | Apache-2.0 |
+| `controlnet/hed.safetensors` | `ControlNetHED.pth` (ControlNetHED_Apache2) from [lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators), converted, unchanged weights | Apache-2.0 |
+| `controlnet/lineart_coarse.safetensors` | `sk_model2.pth` ([informative-drawings](https://github.com/carolineec/informative-drawings)) from [lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators), converted, unchanged weights | MIT |
 
 MOSS-Image is by the OpenMOSS Team. This bundle is unofficial and not affiliated with or endorsed by OpenMOSS.
 """

@@ -36,3 +36,14 @@ find-region	segmentation/WeVisOne-VL-4B/processor_config.json
 find-region	segmentation/WeVisOne-VL-4B/chat_template.jinja
 find-region	segmentation/WeVisOne-VL-4B/tokenizer.json
 find-region	segmentation/WeVisOne-VL-4B/tokenizer_config.json
+control	lora/controlnet/moss_image_sft_canny_control_lora.safetensors
+control	lora/controlnet/moss_image_sft_depth_control_lora.safetensors
+control	lora/controlnet/moss_image_sft_pose_control_lora.safetensors
+control	lora/controlnet/moss_image_sft_lineart_control_lora.safetensors
+control	lora/controlnet/moss_image_sft_scribble_control_lora.safetensors
+control	lora/controlnet/moss_image_sft_normal_control_lora.safetensors
+control	controlnet/DepthAnythingV2SmallF16.mlpackage/Manifest.json
+control	controlnet/DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/model.mlmodel
+control	controlnet/DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+control	controlnet/lineart_coarse.safetensors
+control	controlnet/hed.safetensors
