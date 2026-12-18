@@ -51,6 +51,12 @@ public protocol ImageSegmenting: Sendable {
     func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult
 }
 
+/// Control maps that need a learned network on the backend (lineart, scribble/HED). Canny, pose, depth
+/// and normal are built by `MossEngine` itself.
+public protocol ControlMapping: Sendable {
+    func controlMap(_ request: ControlMapRequest, progress: ProgressHandler?) async throws -> ControlMapResult
+}
+
 /// Identify a checkpoint (DiT / encoder / VAE / LoRA / Turbo sampler) from its header.
 public protocol ModelInspecting: Sendable {
     func inspectModel(_ url: URL) async throws -> MossModelKind
@@ -90,7 +96,7 @@ public struct EngineCapabilities: OptionSet, Sendable {
 
 /// A compute backend. `StubBackend` is the default; the MLX backend lives in `MossForgeMLX`.
 public protocol EngineBackend: ImageGenerating, PromptEnhancing, ModelInspecting, ImageUpscaling, ImageCaptioning, ModelTooling, LoRATraining, TextChatting,
-    RegionGrounding, ImageSegmenting
+    RegionGrounding, ImageSegmenting, ControlMapping
 {
     var capabilities: EngineCapabilities { get }
     /// Short identifier, e.g. "stub" or "mlx".
@@ -119,6 +125,11 @@ extension EngineBackend {
     /// No segmenter by default (Find region then uses the grounding boxes).
     public func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult {
         throw EngineError.notImplemented(capability: "segmentation")
+    }
+
+    /// No control-map nets by default; `MossBackend` runs lineart and HED.
+    public func controlMap(_ request: ControlMapRequest, progress: ProgressHandler?) async throws -> ControlMapResult {
+        throw EngineError.notImplemented(capability: "\(request.kind.displayName) maps")
     }
 
     /// Header inspection is pure logic — every backend gets it for free.

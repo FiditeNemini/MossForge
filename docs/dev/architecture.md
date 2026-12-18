@@ -229,3 +229,32 @@ removed items) into a token mask (+1-cell margin). The pipeline VAE-encodes the 
 the unmasked latent to `(1−σ')·x₀ + σ'·ε` (ε = the seed's noise; data-space DMD: pins the x₀ estimate), then pastes
 the original pixels back through the bilinear-upsampled mask. Verified: pixels outside the mask are identical.
 
+## Control maps (ControlNet-style LoRAs)
+
+thedeoxen's MOSS-Image Control LoRAs are ai-toolkit edit LoRAs (kv_cache on → `MossEditLayout.aiToolkit`, read
+from `software`) that take a control map as Picture 1; nothing new runs in the DiT. Core `MossControlKind` names
+the kinds and tells one from its metadata `name` (`moss_edit_canny_lora_v1`) or filename (whole-word kind plus
+"control" or "moss … edit"); `MossEditLoRAInfo.control` carries it and makes the LoRA an edit LoRA.
+
+Extractors (all at the working size: short side = `resolution`, 1024 like the training workflows):
+
+- **Canny** — Core `CannyEdges`: OpenCV's `cv2.Canny` on RGB (per-channel 3×3 Sobel, replicated border, L1 magnitude
+  of the strongest channel, 4-direction NMS with OpenCV's `>` / `>=` tie rule, 8-connected hysteresis).
+- **Pose** — Engine `PoseDrawer`: Vision body (COCO-18 from its 19 joints), hand (21 joints = OpenPose order) and
+  face-landmark requests, drawn as DWPose's `draw_pose` (Core `OpenPose` tables: limb ellipses half-width 4 dimmed to
+  60 %, radius-4 joints, 2 px hue-coded hand bones, blue hand joints, white face dots; no anti-aliasing). Joint
+  confidence > 0.1. Throws when nobody is found.
+- **Depth** — Engine `DepthEstimator`: Apple's Core ML Depth Anything V2 Small (fixed 518×392; Vision `.scaleFill`),
+  compiled once per run and cached; min–max normalised (near = 1), bilinear to the working size.
+- **Normal** — Core `NormalFromDepth`: central differences on the (box-blurred) depth, relief 0.35 × short side,
+  OpenGL camera space (x right, y up, z to the viewer) → (n + 1) / 2 — the BAE map convention, checked on the
+  normal LoRA's example maps (wall ≈ (128, 128, 255), floor green, right-facing red).
+- **Lineart / scribble** — `ControlMapping` backend capability; `MossBackend` → MLX `ControlNets`
+  (`LineartNet` = informative-drawings generator, coarse; `HEDNet` = ControlNetHED_Apache2 + safe step), input
+  edge-padded to 64 and cropped back as controlnet_aux does. Parity: `Scripts/control_ref.py` (torch) — 0/255 mean
+  difference on both (2026-12-18).
+
+`MossEngine.controlMap` runs canny / pose / depth / normal in the engine (MLX-free; `mossforge control-map`) and
+sends lineart / scribble to the backend (`moss-mlx control-map`). App: `AppStore+Control.swift` (`setControl`,
+`extractControlMap` → `Application Support/MossForge/ControlMaps/`, `controlOriginals`) and the Control row in
+`EditReferencesSection`. Checked 2026-12-18 with akhaliq's 4-step Turbo at 1024² for every kind.

@@ -76,10 +76,13 @@ public struct MossEditLoRAInfo: Sendable, Equatable {
     public var layout: MossEditLayout?
     /// An edit LoRA (wants reference images), not just one from an edit-capable trainer.
     public var isEdit: Bool
+    /// A ControlNet-style LoRA's kind: it wants a control map as Picture 1.
+    public var control: MossControlKind?
 
-    public init(layout: MossEditLayout?, isEdit: Bool) {
+    public init(layout: MossEditLayout?, isEdit: Bool, control: MossControlKind? = nil) {
         self.layout = layout
         self.isEdit = isEdit
+        self.control = control
     }
 
     public init(metadata: [String: String], filename: String) {
@@ -97,6 +100,8 @@ public struct MossEditLoRAInfo: Sendable, Equatable {
                 : metadata["produced_by"] == "MossForge" ? .mossForge : nil
             isEdit = filename.lowercased().contains("edit")
         }
+        control = metadata["name"].flatMap(MossControlKind.init(loraName:)) ?? MossControlKind(loraName: filename)
+        if control != nil { isEdit = true }
     }
 }
 

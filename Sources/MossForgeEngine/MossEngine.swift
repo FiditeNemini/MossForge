@@ -26,6 +26,16 @@ public struct MossEngine: Sendable {
         try await backend.upscale(request, progress: progress)
     }
 
+    /// A control map for a ControlNet-style LoRA (see `MossControlKind`). Canny is built here with no
+    /// weights, so it works on every backend.
+    public func controlMap(_ request: ControlMapRequest, progress: ProgressHandler? = nil) async throws -> ControlMapResult {
+        if request.kind.runsOnBackend {
+            try ControlMapper.checkModel(request)
+            return try await backend.controlMap(request, progress: progress)
+        }
+        return try await Task.detached(priority: .userInitiated) { try ControlMapper.make(request) }.value
+    }
+
     public func caption(_ request: CaptionRequest, progress: ProgressHandler? = nil) async throws -> MossCaption {
         try await backend.caption(request, progress: progress)
     }

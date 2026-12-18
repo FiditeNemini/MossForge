@@ -15,6 +15,8 @@ struct EditReferencesSection: View {
     @Environment(\.theme) private var theme
     @State private var targeted: Int?
     @State private var masking: URL?
+    @State private var extracting = false
+    @State private var controlError: String?
 
     var body: some View {
         @Bindable var store = store
@@ -23,6 +25,7 @@ struct EditReferencesSection: View {
                 Text("Drop an image to edit (or up to four for multi-image edits), then describe the change: "
                     + "\"make it night\", \"replace the text with OPEN\". With several, name them: \"the cat from picture 2\".")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !store.controlLoRAs.isEmpty { control.tweakable("generate.edit.control") }
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(0..<slots, id: \.self) { well($0) }
                     Spacer(minLength: 0)
@@ -94,7 +97,89 @@ struct EditReferencesSection: View {
                 .tweakable("generate.edit.mask")
             }
         }
+        .contextMenu {
+            if url != nil {
+                ForEach(MossControlKind.allCases.filter(\.canExtract)) { kind in
+                    Button("Make \(kind.displayName) Map") { extract(index, kind) }
+                }
+                if let url, store.controlOriginals[url] != nil {
+                    Button("Use Original Photo") { store.restoreControlOriginal(at: index) }
+                }
+            }
+        }
         .tweakable("generate.edit.well")
+    }
+
+    /// Generate → Edit → Control: a ControlNet-style LoRA, and Picture 1 as its map (made from a photo
+    /// with Make Map, or a ready-made one dropped in).
+    @ViewBuilder private var control: some View {
+        let active = store.activeControl
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Picker("Control", selection: Binding(get: { active }, set: { store.setControl($0) })) {
+                    Text("None").tag(MossControlKind?.none)
+                    Divider()
+                    ForEach(store.controlLoRAs, id: \.kind) { Text($0.kind.displayName).tag(MossControlKind?.some($0.kind)) }
+                }
+                .fixedSize()
+                .help("A ControlNet-style LoRA: Picture 1 is a control map, and the prompt describes the picture to make")
+                .tweakable("generate.edit.control.kind")
+                if let active, active.canExtract, let first = store.draft.references.first {
+                    let isMap = store.controlOriginals[first] != nil
+                    Button(isMap ? "Remake Map" : "Make \(active.displayName) Map") { extract(0, active) }
+                        .disabled(extracting)
+                        .help("Turn the photo in Picture 1 into a \(active.displayName) map")
+                        .tweakable("generate.edit.control.extract")
+                    if isMap {
+                        Button("Original") { store.restoreControlOriginal(at: 0) }
+                            .help("Put the photo back in Picture 1")
+                    }
+                }
+                if extracting { ProgressView().controlSize(.small) }
+            }
+            if let active {
+                Text(active.mapHint + " Drop a photo, then Make Map — or drop a ready-made map.")
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if active == .canny, let first = store.draft.references.first, store.controlOriginals[first] != nil {
+                    cannyThresholds
+                }
+            }
+            if let controlError {
+                Text(controlError).font(.caption2).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Low / high Canny thresholds; letting go of a slider re-extracts from the original photo.
+    private var cannyThresholds: some View {
+        @Bindable var store = store
+        return Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
+            GridRow {
+                Text("Low").font(.caption2)
+                Slider(value: $store.cannyLow, in: 0...255, step: 5) { if !$0 { extract(0, .canny) } }
+                    .controlSize(.small)
+                Text("\(Int(store.cannyLow))").font(.caption2.monospacedDigit()).frame(width: 28, alignment: .trailing)
+            }
+            GridRow {
+                Text("High").font(.caption2)
+                Slider(value: $store.cannyHigh, in: 0...255, step: 5) { if !$0 { extract(0, .canny) } }
+                    .controlSize(.small)
+                Text("\(Int(store.cannyHigh))").font(.caption2.monospacedDigit()).frame(width: 28, alignment: .trailing)
+            }
+        }
+        .frame(maxWidth: 320)
+        .help("Fewer edges: raise the thresholds. The canny LoRA was trained at 100 / 200.")
+        .tweakable("generate.edit.control.canny")
+    }
+
+    private func extract(_ index: Int, _ kind: MossControlKind) {
+        if store.cannyHigh < store.cannyLow { store.cannyHigh = store.cannyLow }
+        extracting = true
+        controlError = nil
+        Task {
+            defer { extracting = false }
+            do { try await store.extractControlMap(at: index, kind: kind) } catch { controlError = "\(error)" }
+        }
     }
 
     @ViewBuilder private var settings: some View {

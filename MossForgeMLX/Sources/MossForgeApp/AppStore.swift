@@ -153,6 +153,11 @@ final class AppStore {
     private(set) var lastSeed: UInt64?
     /// `editInfo(_:)`'s per-file cache (LoRA headers don't change under a URL often enough to watch).
     @ObservationIgnored var editInfoCache: [URL: MossEditLoRAInfo] = [:]
+    /// Control maps made from a photo → that photo (`AppStore+Control.swift`), to re-extract or swap back.
+    var controlOriginals: [URL: URL] = [:]
+    /// Canny thresholds for Extract (the canny LoRA's workflow: 100 / 200).
+    var cannyLow = 100.0
+    var cannyHigh = 200.0
     private(set) var lastError: String?
     private(set) var gallery: [URL] = []
     private(set) var isEnhancing = false

@@ -474,6 +474,13 @@ public actor MossBackend: EngineBackend {
         return try await grounder!.ground(request, progress: progress)
     }
 
+    /// Lineart (informative-drawings) and scribble (HED) maps; small nets, loaded per call.
+    public func controlMap(_ request: ControlMapRequest, progress: ProgressHandler?) async throws -> ControlMapResult {
+        var request = request
+        if request.models == nil { request.models = models }
+        return try ControlNets.make(request)
+    }
+
     public func segment(_ request: SegmentationRequest, progress: ProgressHandler?) async throws -> SegmentationResult {
         guard let weights = MossModelLayout.find(.segmentationModel, in: models) else {
             throw EngineError.backendFailure(

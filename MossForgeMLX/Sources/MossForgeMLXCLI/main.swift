@@ -58,6 +58,7 @@ let usage = """
                                          a masked edit-LoRA edit)
                       [--model dit.safetensors]  a library DiT instead of the variant's default
                       [--distill lora.safetensors]  a few-step LoRA, run as its .mfmeta.json sidecar (or name) says
+    moss-mlx control-map <image> [--kind canny|pose|depth|normal|lineart|scribble] [--out map.png] [--resolution 1024] [--models ../models]
     moss-mlx convert <dit.safetensors> --precision fp32|bf16|fp16|int8-convrot|fp8|fp8-e5m2|int4-convrot|nvfp4 [--out f]
     moss-mlx fuse <dit.safetensors> --lora file@strength[:blocks]… [--overrides time_embedding.safetensors]
                   [--precision bf16] [--out f]   (fp32 maths; source must be bf16/fp16/fp32)
@@ -395,6 +396,18 @@ do {
         } else {
             print(caption.text(detail))
         }
+    case "control-map":
+        // A ControlNet-style LoRA's control map: canny | pose | depth | normal | lineart | scribble.
+        guard let image = positionals().first, let kind = MossControlKind(rawValue: (option("--kind") ?? "canny").lowercased()) else {
+            print(usage); exit(2)
+        }
+        let models = URL(fileURLWithPath: option("--models") ?? "../models")
+        let engine = MossEngine(backend: MossBackend(models: models))
+        let start = Date()
+        let r = try await engine.controlMap(ControlMapRequest(
+            image: URL(fileURLWithPath: image), kind: kind, output: URL(fileURLWithPath: option("--out") ?? "\(kind.rawValue)-map.png"),
+            resolution: Int(option("--resolution") ?? "") ?? 1024, models: models))
+        print(String(format: "wrote %@ (%d×%d %@ map) in %.1fs", r.url.path, r.width, r.height, kind.displayName, Date().timeIntervalSince(start)))
     case "ground", "find-region":
         // Edit → Find region from the terminal: `ground` prints every phrase's boxes for a caption;
         // `find-region` turns an instruction into the Edit mask (and writes it as a PNG with --mask-out).

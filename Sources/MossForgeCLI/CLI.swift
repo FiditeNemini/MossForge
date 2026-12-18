@@ -13,6 +13,8 @@ struct MossForgeCLI {
           schedule [--steps N] [--shift S] [--paper]  official snapped σ grid (or the paper's)
           generate -p <prompt> [-o out.png] [--variant base|sft|turbo] [--size WxH] [--seed N]
           enhance -p <prompt> [--layout]        stub prompt / layout enhancement
+          control-map <image> [--kind canny|pose|depth|normal] [-o map.png] [--resolution 1024] [--low 100] [--high 200]
+                      [--models dir]           a ControlNet-style LoRA's control map (lineart / scribble: moss-mlx control-map)
           help-search <question>                the help docs sections Help → Ask would use
           help-corpus [--check]                 regenerate the app's embedded docs (run from the repo root)
           models list|download [--repo owner/name] [--groups essentials,sft,…] [--models dir]
@@ -81,6 +83,20 @@ struct MossForgeCLI {
                     FileHandle.standardError.write(Data("help corpus is stale — run `swift run mossforge help-corpus`\n".utf8))
                     exit(1)
                 }
+            case "control-map":
+                guard let image = args.indices.first(where: { !args[$0].hasPrefix("-") && ($0 == 0 || !args[$0 - 1].hasPrefix("-")) }).map({ args[$0] }) else { print(usage); exit(2) }
+                let name = value(of: "--kind", in: args) ?? "canny"
+                guard let kind = MossControlKind(rawValue: name.lowercased()) else {
+                    throw EngineError.invalidRequest("unknown --kind '\(name)' (\(MossControlKind.allCases.map(\.rawValue).joined(separator: " | ")))")
+                }
+                let out = URL(fileURLWithPath: value(of: "-o", in: args) ?? "\(kind.rawValue)-map.png")
+                let r = try await engine.controlMap(ControlMapRequest(
+                    image: URL(fileURLWithPath: image), kind: kind, output: out,
+                    resolution: Int(value(of: "--resolution", in: args) ?? "") ?? 1024,
+                    cannyLow: Double(value(of: "--low", in: args) ?? "") ?? 100,
+                    cannyHigh: Double(value(of: "--high", in: args) ?? "") ?? 200,
+                    models: URL(fileURLWithPath: value(of: "--models", in: args) ?? "models")))
+                print("wrote \(r.url.path) (\(r.width)×\(r.height) \(kind.displayName) map)")
             case "enhance":
                 print(try await engine.enhancePrompt(PromptEnhanceRequest(prompt: value(of: "-p", in: args) ?? "", layout: args.contains("--layout"))))
             default:

@@ -709,6 +709,47 @@ extension HelpCorpus {
             while it redraws the inside. At the end the original pixels are pasted back outside the box with a soft edge. It
             works with every sampler (Turbo included) and costs the same as a normal generation.
 
+            ## Control LoRAs (ControlNet-style)
+
+            [thedeoxen's MOSS-Image Control](https://huggingface.co/collections/thedeoxen/moss-image-control-6af2cf72de45d025aae24f88)
+            LoRAs (Apache-2.0, for **SFT**) work like the classic SDXL ControlNets: give them a **control map** — edges, depth,
+            a pose skeleton — and they keep its structure while the prompt sets everything else (who, what material, what
+            style, what world). They are ai-toolkit edit LoRAs that read the map as Picture 1. Put the files in `models/lora/`
+            (any subfolder); MossForge recognises them by name (`moss_image_sft_canny_control_lora`, …).
+
+            In Generate → **Edit**, the **Control** picker lists the installed kinds. Choosing one puts that LoRA in the stack
+            at 1.0 (and takes other edit or control LoRAs out); **None** removes it. Then fill Picture 1:
+
+            Then drop a photo into Picture 1 and press **Make <kind> Map** (or right-click any well → **Make … Map**), or drop
+            a ready-made map. **Original** (right-click → **Use Original Photo**) puts the photo back; **Remake Map** builds
+            it again from the photo.
+
+            | Kind | How MossForge makes the map | Needs |
+            |---|---|---|
+            | **Canny** | OpenCV's Canny, as the LoRA was trained (thresholds 100 / 200; **Low** / **High** under the well) | nothing |
+            | **Pose** | Apple Vision finds body, hands and face and draws them as an OpenPose / DWPose skeleton | nothing |
+            | **Depth** | Depth Anything V2 Small (Core ML), near = white | `models/controlnet/DepthAnythingV2SmallF16.mlpackage` |
+            | **Normal** | Worked out from that depth map (purple = facing you, green = up, red = right) | the depth model |
+            | **Lineart** | Realistic Lineart, coarse (informative-drawings), white lines on black | `models/controlnet/lineart_coarse.safetensors` |
+            | **Scribble** | HED soft edges, safe mode | `models/controlnet/hed.safetensors` |
+
+            The depth model is [apple/coreml-depth-anything-v2-small](https://huggingface.co/apple/coreml-depth-anything-v2-small)
+            (Apache-2.0; download the `DepthAnythingV2SmallF16.mlpackage` folder). Lineart and scribble use
+            [lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators) `sk_model2.pth` and `ControlNetHED.pth`,
+            converted once to safetensors (`python3 -I Scripts/control_ref.py --convert models`). The LoRAs were trained on
+            maps from the larger DWPose / Depth Anything V2 Large / BAE models, so expect small differences: Vision can miss or
+            misplace a limb in an unusual pose (a lifted knee), and Normal is an approximation of BAE's.
+
+            Describe the picture you want, not the edit ("a porcelain rabbit figurine with blue Delft patterns, studio
+            photograph"); no trigger word. Turbo works: with akhaliq's 4-step Turbo a 1024² canny image takes ~40 s here and
+            follows the map closely. The cards' quality setting is 30 steps, CFG 4 (Turbo off). Lower the LoRA's strength toward
+            0.7 if the result follows the map too rigidly.
+
+            CLI: `swift run mossforge control-map photo.png --kind canny|pose|depth|normal -o map.png [--low 100 --high 200]
+            [--resolution 1024] [--models models]` (lineart / scribble need the GPU: `moss-mlx control-map photo.png --kind
+            lineart --out map.png`), then
+            `moss-mlx generate --variant turbo --lora moss_image_sft_canny_control_lora.safetensors@1 --reference canny.png --prompt "…"`.
+
             ## Edit LoRAs and reference images
 
             An **edit LoRA** turns MOSS-Image into an instruction editor: give it the picture and say what to change
@@ -1128,6 +1169,35 @@ extension HelpCorpus {
             the unmasked latent to `(1−σ')·x₀ + σ'·ε` (ε = the seed's noise; data-space DMD: pins the x₀ estimate), then pastes
             the original pixels back through the bilinear-upsampled mask. Verified: pixels outside the mask are identical.
 
+            ## Control maps (ControlNet-style LoRAs)
+
+            thedeoxen's MOSS-Image Control LoRAs are ai-toolkit edit LoRAs (kv_cache on → `MossEditLayout.aiToolkit`, read
+            from `software`) that take a control map as Picture 1; nothing new runs in the DiT. Core `MossControlKind` names
+            the kinds and tells one from its metadata `name` (`moss_edit_canny_lora_v1`) or filename (whole-word kind plus
+            "control" or "moss … edit"); `MossEditLoRAInfo.control` carries it and makes the LoRA an edit LoRA.
+
+            Extractors (all at the working size: short side = `resolution`, 1024 like the training workflows):
+
+            - **Canny** — Core `CannyEdges`: OpenCV's `cv2.Canny` on RGB (per-channel 3×3 Sobel, replicated border, L1 magnitude
+              of the strongest channel, 4-direction NMS with OpenCV's `>` / `>=` tie rule, 8-connected hysteresis).
+            - **Pose** — Engine `PoseDrawer`: Vision body (COCO-18 from its 19 joints), hand (21 joints = OpenPose order) and
+              face-landmark requests, drawn as DWPose's `draw_pose` (Core `OpenPose` tables: limb ellipses half-width 4 dimmed to
+              60 %, radius-4 joints, 2 px hue-coded hand bones, blue hand joints, white face dots; no anti-aliasing). Joint
+              confidence > 0.1. Throws when nobody is found.
+            - **Depth** — Engine `DepthEstimator`: Apple's Core ML Depth Anything V2 Small (fixed 518×392; Vision `.scaleFill`),
+              compiled once per run and cached; min–max normalised (near = 1), bilinear to the working size.
+            - **Normal** — Core `NormalFromDepth`: central differences on the (box-blurred) depth, relief 0.35 × short side,
+              OpenGL camera space (x right, y up, z to the viewer) → (n + 1) / 2 — the BAE map convention, checked on the
+              normal LoRA's example maps (wall ≈ (128, 128, 255), floor green, right-facing red).
+            - **Lineart / scribble** — `ControlMapping` backend capability; `MossBackend` → MLX `ControlNets`
+              (`LineartNet` = informative-drawings generator, coarse; `HEDNet` = ControlNetHED_Apache2 + safe step), input
+              edge-padded to 64 and cropped back as controlnet_aux does. Parity: `Scripts/control_ref.py` (torch) — 0/255 mean
+              difference on both (2026-12-18).
+
+            `MossEngine.controlMap` runs canny / pose / depth / normal in the engine (MLX-free; `mossforge control-map`) and
+            sends lineart / scribble to the backend (`moss-mlx control-map`). App: `AppStore+Control.swift` (`setControl`,
+            `extractControlMap` → `Application Support/MossForge/ControlMaps/`, `controlOriginals`) and the Control row in
+            `EditReferencesSection`. Checked 2026-12-18 with akhaliq's 4-step Turbo at 1024² for every kind.
 
             """#
         ),

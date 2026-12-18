@@ -32,6 +32,7 @@ extension AppStore {
             draft.ratio = MossDimensions.nearestRatio(width: size.width, height: size.height)
         }
         draft.references.append(url)
-        if !hasActiveEditLoRA, let lora = editLoRAs.first { draft.loras.append(.init(url: lora)) }
+        // A plain edit LoRA, never a control one: a dropped photo isn't a control map (Control picks those).
+        if !hasActiveEditLoRA, let lora = editLoRAs.first(where: { editInfo($0).control == nil }) { draft.loras.append(.init(url: lora)) }
     }
 }

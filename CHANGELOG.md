@@ -2,6 +2,16 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.17 — 2026-12-18
+
+- **Control LoRAs (ControlNet-style):** thedeoxen's MOSS-Image Control LoRAs — canny, depth, pose, lineart, scribble
+  and normal — are recognised in `models/lora/`. Generate → Edit → **Control** picks one (it joins the stack at 1.0);
+  drop a photo into Picture 1 and **Make Map** builds the control map, or drop a ready-made map. Works with Turbo.
+- **Map extractors on this Mac:** Canny (with Low / High thresholds), pose (Apple Vision, drawn as an OpenPose
+  skeleton), depth (Depth Anything V2 Small, Core ML), normal (from depth), lineart and scribble (MLX). Depth,
+  lineart and scribble need small models in `models/controlnet/` — see Help → Editing → Control LoRAs.
+- **Command line:** `mossforge control-map` and `moss-mlx control-map`.
+
 ## 0.2.16 — 2026-12-16
 
 - **Models page folders:** models and LoRAs are grouped by the folder they're in. Click a folder to collapse or expand

@@ -113,3 +113,19 @@
   Qwen-Image VAE are **Apache-2.0**; RealESRGAN ×2plus is **BSD-3-Clause**; other ESRGAN/SPAN files
   (UltraSharp, Remacri, ClearReality) carry their authors' licences — check before bundling.
 
+
+## Canny edge map (2026-12-18)
+
+`Sources/MossForgeCore/ControlMap.swift` `CannyEdges` is an independent Swift implementation of OpenCV's
+`cv::Canny` (Apache-2.0) as comfyui_controlnet_aux's `CannyEdgePreprocessor` calls it on an RGB image — written
+from the algorithm's description (Sobel, L1 magnitude, OpenCV's NMS tie rule, hysteresis), no code copied. The
+control LoRAs it feeds are thedeoxen's MOSS-Image Control collection (Apache-2.0, user-downloaded, not bundled).
+
+## Control-map extractors (2026-12-18)
+
+Ported from comfyui_controlnet_aux (Apache-2.0) by reading its code, no code copied: `LineartNet`
+(informative-drawings generator, MIT — `lllyasviel/Annotators` `sk_model2.pth`), `HEDNet` (ControlNetHED_Apache2 —
+`ControlNetHED.pth`), the DWPose `draw_pose` drawing tables (`OpenPose`), HED's `safe_step`, `resize_image_with_pad`.
+Depth runs Apple's Core ML Depth Anything V2 Small (apple/coreml-depth-anything-v2-small, Apache-2.0). Pose uses Apple
+Vision. All weights are user-downloaded under `models/controlnet/` and not bundled (the Annotators repo is
+licence "other": don't add those two files to the public model bundle without checking).

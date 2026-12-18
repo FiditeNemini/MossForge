@@ -35,6 +35,47 @@ back to the original, re-noised to that step with the image's own noise, so the 
 while it redraws the inside. At the end the original pixels are pasted back outside the box with a soft edge. It
 works with every sampler (Turbo included) and costs the same as a normal generation.
 
+## Control LoRAs (ControlNet-style)
+
+[thedeoxen's MOSS-Image Control](https://huggingface.co/collections/thedeoxen/moss-image-control-6af2cf72de45d025aae24f88)
+LoRAs (Apache-2.0, for **SFT**) work like the classic SDXL ControlNets: give them a **control map** — edges, depth,
+a pose skeleton — and they keep its structure while the prompt sets everything else (who, what material, what
+style, what world). They are ai-toolkit edit LoRAs that read the map as Picture 1. Put the files in `models/lora/`
+(any subfolder); MossForge recognises them by name (`moss_image_sft_canny_control_lora`, …).
+
+In Generate → **Edit**, the **Control** picker lists the installed kinds. Choosing one puts that LoRA in the stack
+at 1.0 (and takes other edit or control LoRAs out); **None** removes it. Then fill Picture 1:
+
+Then drop a photo into Picture 1 and press **Make <kind> Map** (or right-click any well → **Make … Map**), or drop
+a ready-made map. **Original** (right-click → **Use Original Photo**) puts the photo back; **Remake Map** builds
+it again from the photo.
+
+| Kind | How MossForge makes the map | Needs |
+|---|---|---|
+| **Canny** | OpenCV's Canny, as the LoRA was trained (thresholds 100 / 200; **Low** / **High** under the well) | nothing |
+| **Pose** | Apple Vision finds body, hands and face and draws them as an OpenPose / DWPose skeleton | nothing |
+| **Depth** | Depth Anything V2 Small (Core ML), near = white | `models/controlnet/DepthAnythingV2SmallF16.mlpackage` |
+| **Normal** | Worked out from that depth map (purple = facing you, green = up, red = right) | the depth model |
+| **Lineart** | Realistic Lineart, coarse (informative-drawings), white lines on black | `models/controlnet/lineart_coarse.safetensors` |
+| **Scribble** | HED soft edges, safe mode | `models/controlnet/hed.safetensors` |
+
+The depth model is [apple/coreml-depth-anything-v2-small](https://huggingface.co/apple/coreml-depth-anything-v2-small)
+(Apache-2.0; download the `DepthAnythingV2SmallF16.mlpackage` folder). Lineart and scribble use
+[lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators) `sk_model2.pth` and `ControlNetHED.pth`,
+converted once to safetensors (`python3 -I Scripts/control_ref.py --convert models`). The LoRAs were trained on
+maps from the larger DWPose / Depth Anything V2 Large / BAE models, so expect small differences: Vision can miss or
+misplace a limb in an unusual pose (a lifted knee), and Normal is an approximation of BAE's.
+
+Describe the picture you want, not the edit ("a porcelain rabbit figurine with blue Delft patterns, studio
+photograph"); no trigger word. Turbo works: with akhaliq's 4-step Turbo a 1024² canny image takes ~40 s here and
+follows the map closely. The cards' quality setting is 30 steps, CFG 4 (Turbo off). Lower the LoRA's strength toward
+0.7 if the result follows the map too rigidly.
+
+CLI: `swift run mossforge control-map photo.png --kind canny|pose|depth|normal -o map.png [--low 100 --high 200]
+[--resolution 1024] [--models models]` (lineart / scribble need the GPU: `moss-mlx control-map photo.png --kind
+lineart --out map.png`), then
+`moss-mlx generate --variant turbo --lora moss_image_sft_canny_control_lora.safetensors@1 --reference canny.png --prompt "…"`.
+
 ## Edit LoRAs and reference images
 
 An **edit LoRA** turns MOSS-Image into an instruction editor: give it the picture and say what to change
