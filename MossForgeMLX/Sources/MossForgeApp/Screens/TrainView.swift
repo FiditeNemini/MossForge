@@ -176,21 +176,30 @@ struct TrainView: View {
                             Button("Reset") { store.trainDraft.applyProfile(imageCount: n) }.controlSize(.small)
                         }
                     }
-                    Text("Community starting points for Flux-class DiTs — not yet measured on MOSS-Image.")
+                    Text(profile == .character
+                        ? "Measured on MOSS-Image: 12 images learned in about 10 minutes on an M2 Ultra."
+                        : "Community starting points for Flux-class DiTs — not yet measured on MOSS-Image.")
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             }
         } label: { Label("LoRA type", systemImage: "person.crop.square.badge.camera") }
     }
 
-    /// Preset files in `<models>/presets/training/`: apply one, save the current settings, import, reveal.
+    /// Built-in presets + files in `<models>/presets/training/`: apply one, save the current settings, import, reveal.
     private var presetFilesMenu: some View {
-        Menu("Preset Files") {
-            if store.trainPresets.isEmpty {
-                Text("No preset files yet")
-            } else {
-                ForEach(store.trainPresets) { p in
-                    Button(p.summary.isEmpty ? p.name : "\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+        Menu(store.trainDraft.presetFile ?? "Choose…") {
+            Section("Built in") {
+                ForEach(TrainingPreset.builtIns) { p in
+                    Button("\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+                }
+            }
+            Section("Preset files") {
+                if store.trainPresets.isEmpty {
+                    Text("None yet — save or import one")
+                } else {
+                    ForEach(store.trainPresets) { p in
+                        Button(p.summary.isEmpty ? p.name : "\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+                    }
                 }
             }
             Divider()
@@ -219,20 +228,14 @@ struct TrainView: View {
         return GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Picker("Preset", selection: $store.trainDraft.preset) { ForEach(AppStore.TrainDraft.Preset.allCases) { Text($0.rawValue).tag($0) } }
-                        .fixedSize()
-                    Button("Apply") { store.trainDraft.apply(store.trainDraft.preset, imageCount: dataset.count) }
+                    Text("Preset")
                     presetFilesMenu
                 }
                 .tweakable("train.settings.preset")
-                if let file = store.trainDraft.presetFile {
-                    Text("From preset file “\(file)” — steps scaled to this dataset.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .tweakable("train.settings.presetFile")
-                } else {
-                    Text(usesProfile ? store.trainDraft.preset.typeDetail : store.trainDraft.preset.detail)
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                Text(store.trainDraft.presetFile.map { "From “\($0)” — steps scaled to this dataset." }
+                    ?? (usesProfile ? "From the \(store.trainDraft.profile.title) type." : "Custom settings."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .tweakable("train.settings.presetFile")
                 if !store.trainPresetStatus.isEmpty {
                     Text(store.trainPresetStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         .tweakable("train.settings.presetStatus")

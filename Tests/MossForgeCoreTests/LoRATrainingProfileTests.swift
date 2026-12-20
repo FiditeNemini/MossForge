@@ -39,15 +39,15 @@ struct LoRATrainingProfileTests {
         #expect(LoRATrainingProfile.character.settings(imageCount: 0)?.steps == LoRATrainingProfile.character.typicalSteps)
     }
 
-    @Test("the run-length scale shortens or lengthens the run after the band, still on the grid")
-    func runScale() throws {
-        let standard = try #require(LoRATrainingProfile.character.settings(imageCount: 25)).steps
-        let quick = try #require(LoRATrainingProfile.character.settings(imageCount: 25, runScale: 0.1)).steps
-        let detailed = try #require(LoRATrainingProfile.character.settings(imageCount: 25, runScale: 1.5)).steps
-        #expect(quick < LoRATrainingProfile.character.stepBand.lowerBound)  // a quick check isn't clamped back up
-        #expect(quick >= 50 && quick % 50 == 0)
-        #expect(detailed > standard && detailed % 50 == 0)
-        #expect(try #require(LoRATrainingProfile.concept.settings(imageCount: 1, runScale: 0.01)).steps == 50)
+    @Test("Character is the tested fast recipe: 512², LR 4e-4, ~25 steps per image (2026-12-20 sweep)")
+    func characterIsTheFastPreset() throws {
+        let c = try #require(LoRATrainingProfile.character.settings(imageCount: 12))
+        let fast = TrainingPreset.fastCharacter
+        #expect(c.resolution == 512 && c.resolution == fast.resolution)
+        #expect(c.learningRate == fast.learningRate)
+        #expect(c.rank == fast.rank && c.targets == fast.targets)
+        #expect(c.steps == 300 && c.steps == fast.steps(imageCount: 12))
+        #expect(try #require(LoRATrainingProfile.concept.settings(imageCount: 25)).resolution == 1024)
     }
 
     @Test("checkpoints land about four times per run")

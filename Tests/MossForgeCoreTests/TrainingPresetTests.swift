@@ -16,6 +16,17 @@ import Testing
         name: "Fast character", summary: "768², higher LR", resolution: 768, rank: 32, learningRate: 2e-4,
         targets: .attentionAndFFN, stepsPerImage: 35, stepRange: 300...800, checkpoints: 4, gradientCheckpointing: false)
 
+    @Test func theFastCharacterPresetIsBuiltInAndValid() throws {
+        #expect(TrainingPreset.builtIns.first == .fastCharacter)
+        try TrainingPreset.fastCharacter.validate()
+        #expect(TrainingPreset.fastCharacter.resolution == 512)
+        #expect(TrainingPreset.fastCharacter.learningRate == 4e-4)
+        #expect(TrainingPreset.fastCharacter.steps(imageCount: 12) == 300)
+        #expect(TrainingPreset.fastCharacter.saveEvery(steps: 300) == 100)
+        // Built-ins round-trip like files, so one can be exported and shared.
+        #expect(try TrainingPreset.decode(TrainingPreset.fastCharacter.encoded()) == .fastCharacter)
+    }
+
     @Test func aMinimalFileDecodesAndUnknownKeysAreIgnored() throws {
         let json = """
             {"format": "mossforge.training-preset", "version": 1, "name": "Quick", "resolution": 512,

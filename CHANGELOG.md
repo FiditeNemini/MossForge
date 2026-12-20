@@ -2,6 +2,15 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.19 — 2026-12-20
+
+- **Fast character training is the default.** The Train page now starts on the built-in **Fast character (512²)**
+  preset — 512², learning rate 4e-4, about 25 steps per image — which learned a 12-image character in about 9 minutes
+  on an M2 Ultra, where the old 1024² settings showed no likeness after half an hour. The **Character** type uses the
+  same recipe. LoRAs trained this way render sharp at 1024².
+- **One Preset menu:** built-in presets and your preset files in one place; the old Quick test / Standard / Detailed
+  presets are gone. More measured built-ins (Concept, Style, LoKr) will follow.
+
 ## 0.2.18 — 2026-12-20
 
 - **Fixed: training could close MossForge without a message.** MLX kept every step's freed buffers (~43 GB a step

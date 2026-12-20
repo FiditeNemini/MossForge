@@ -16,7 +16,7 @@ extension AppStore {
     /// Fills the Train page from a preset file (steps scale to the dataset when the preset says so).
     func applyTrainPreset(_ p: TrainingPreset, imageCount: Int) {
         var d = trainDraft
-        d.profile = .custom
+        d.profile = p == .fastCharacter ? .character : .custom
         d.resolution = p.resolution
         d.rank = p.rank
         d.learningRate = p.learningRate

@@ -54,6 +54,16 @@ public struct TrainingPreset: Sendable, Equatable, Codable, Identifiable {
         self.testResolution = testResolution
     }
 
+    /// Measured 2026-12-20 on a 12-image character set (M2 Ultra): learned by step 300 in ~9 min, sharp at 1024².
+    public static let fastCharacter = TrainingPreset(
+        name: "Fast character (512²)",
+        summary: "512², LR 4e-4, ~25 steps per image — a 12-image character in about 10 minutes",
+        resolution: 512, rank: 32, learningRate: 4e-4, targets: .attentionAndFFN, stepsPerImage: 25, stepRange: 250...600,
+        checkpoints: 4, captionDropout: 0, testSteps: 20, testResolution: 512)
+
+    /// Shipped with MossForge (the first is the Train page's default); tested recipes are added here over time.
+    public static let builtIns: [TrainingPreset] = [fastCharacter]
+
     public enum Failure: Error, Equatable, LocalizedError {
         case notAPreset
         case newerVersion(Int)

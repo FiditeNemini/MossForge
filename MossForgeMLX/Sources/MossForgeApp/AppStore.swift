@@ -743,39 +743,19 @@ final class AppStore {
 
     /// What the Train screen is editing.
     struct TrainDraft: Equatable {
-        enum Preset: String, CaseIterable, Identifiable {
-            case quick = "Quick test", standard = "Standard", detailed = "Detailed"
-            var id: String { rawValue }
-            var detail: String {
-                switch self {
-                case .quick: "512², rank 8, 200 steps — checks a dataset in a few minutes"
-                case .standard: "1024², rank 16, 1000 steps — style / subject LoRAs"
-                case .detailed: "1024², rank 32, attention + FFN, 2000 steps — concepts, typography"
-                }
-            }
-            /// With a LoRA type: the resolution, and this share of the type's dataset-scaled steps.
-            var runScale: Double { self == .quick ? 0.1 : self == .standard ? 1 : 1.5 }
-            var typeDetail: String {
-                switch self {
-                case .quick: "512², a tenth of the steps — checks a dataset in a few minutes"
-                case .standard: "1024², the type's steps for this dataset"
-                case .detailed: "1024², half as many steps again"
-                }
-            }
-        }
-        var preset: Preset = .standard
         /// What the LoRA is for (dataset mode); a type fills rank, layers, LR and steps.
-        var profile: LoRATrainingProfile = .custom
+        var profile: LoRATrainingProfile = .character
         var dataset: URL?
         var model: String?  // library DiT; nil = the first Base
         var name = ""
         var trigger = ""
-        var steps = 1000
-        var rank = 16
-        var learningRate = 1e-4
-        var resolution = 1024
-        var targets: LoRATargetSet = .attention
-        var saveEvery = 250
+        // Defaults = `TrainingPreset.fastCharacter` / the Character type (steps re-scale when a dataset is picked).
+        var steps = 300
+        var rank = 32
+        var learningRate = 4e-4
+        var resolution = 512
+        var targets: LoRATargetSet = .attentionAndFFN
+        var saveEvery = 100
         /// Test prompts rendered before training, at each checkpoint and at the end (empty = skipped).
         var testPrompts = ["", "", ""]
         var testSteps = 20
@@ -795,45 +775,27 @@ final class AppStore {
         var lokrFactor = -1
         var captionDropout = 0.0
         var checkpointing = true
-        /// The preset file last applied (shown under the Preset row; cleared by a built-in preset).
-        var presetFile: String?
+        /// The preset last applied (built-in or file), shown under the Preset row.
+        var presetFile: String? = TrainingPreset.fastCharacter.name
 
-        /// The type's settings for a dataset of `imageCount` images at the current preset; `nil` for Custom.
+        /// The type's settings for a dataset of `imageCount` images; `nil` for Custom.
         func profileSettings(imageCount: Int) -> LoRATrainingProfile.Settings? {
-            profile.settings(imageCount: imageCount, runScale: preset.runScale)
+            profile.settings(imageCount: imageCount)
         }
 
         /// The hyperparameters no longer match the selected type.
         func profileModified(imageCount: Int) -> Bool {
             guard let p = profileSettings(imageCount: imageCount) else { return false }
             return rank != p.rank || learningRate != p.learningRate || steps != p.steps || targets != p.targets
-                || factorization != p.factorization
+                || factorization != p.factorization || resolution != p.resolution
         }
 
         /// Fill the hyperparameters from the type (Custom: the preset's fixed values).
         mutating func applyProfile(imageCount: Int) {
             guard let p = profileSettings(imageCount: imageCount) else { return }
-            (rank, learningRate, steps, targets, factorization, saveEvery) = (p.rank, p.learningRate, p.steps, p.targets, p.factorization, p.saveEvery)
-        }
-
-        /// Apply the preset: with a type, its resolution + the type's settings at its run length.
-        mutating func apply(_ p: Preset, imageCount: Int) {
-            preset = p
+            (rank, learningRate, steps, targets, factorization, saveEvery, resolution) =
+                (p.rank, p.learningRate, p.steps, p.targets, p.factorization, p.saveEvery, p.resolution)
             presetFile = nil
-            guard profile == .custom || mode != .dataset else {
-                resolution = p == .quick ? 512 : 1024
-                applyProfile(imageCount: imageCount)
-                return
-            }
-            apply(p)
-        }
-
-        mutating func apply(_ p: Preset) {
-            switch p {
-            case .quick: (resolution, rank, steps, targets, saveEvery) = (512, 8, 200, .attention, 100)
-            case .standard: (resolution, rank, steps, targets, saveEvery) = (1024, 16, 1000, .attention, 250)
-            case .detailed: (resolution, rank, steps, targets, saveEvery) = (1024, 32, 2000, .attentionAndFFN, 500)
-            }
         }
     }
 

@@ -562,25 +562,25 @@ extension HelpCorpus {
             trained on SFT only suit SFT), a name and an optional **trigger word** (prefixed to every caption as
             `trigger, caption`; use it in prompts to call the LoRA up).
 
-            **LoRA type** (From images): *Character* (one person, consistent from close-up to full body — attention + FFN at
-            rank 32, ~80 steps per image), *Concept* (an object, outfit, pose or action — attention only at rank 16, ~60 steps
-            per image), *Style* (a look applied to any subject — attention + FFN at rank 32, the longest runs) or *Custom* (set
-            everything by hand). A type fills rank, layers, learning rate (1e-4), steps scaled to the dataset (clamped to a band,
-            rounded to 50; re-scaled when you pick a new folder unless you've changed the steps) and about four checkpoints,
-            shows the dataset size it suits and a **captioning tip** — the part most often got wrong. Change anything and it
-            says *Modified* with a **Reset**. These are community starting points for Flux-class DiTs, not yet measured on
-            MOSS-Image. With a type, the **Preset** stays the run length: *Quick test* (512², a tenth of the steps), *Standard*
-            (1024², the type's steps), *Detailed* (1024², half as many again).
+            **LoRA type** (From images): *Character* (one person, consistent from close-up to full body — the default: the
+            measured fast recipe, 512², attention + FFN at rank 32, learning rate 4e-4, ~25 steps per image within 250–600),
+            *Concept* (an object, outfit, pose or action — attention only at rank 16, 1024², ~60 steps per image), *Style* (a look
+            applied to any subject — attention + FFN at rank 32, 1024², the longest runs) or *Custom* (set everything by hand). A
+            type fills rank, layers, learning rate, resolution, steps scaled to the dataset (clamped to a band, rounded to 50;
+            re-scaled when you pick a new folder unless you've changed the steps) and about four checkpoints, shows the dataset size
+            it suits and a **captioning tip** — the part most often got wrong. Change anything and it says *Modified* with a
+            **Reset**. Character is measured on MOSS-Image (below); Concept and Style are still community starting points for
+            Flux-class DiTs, to be replaced by measured presets.
 
-            Presets (Custom): *Quick test* (512², rank 8, 200 steps), *Standard* (1024², rank 16, 1000 steps), *Detailed* (1024², rank 32,
-            attention + FFN, 2000 steps). **Train: Attention** learns composition and subject; **Attention + FFN** also learns
-            texture and detail (concepts, typography) at a larger file. Checkpoints every N steps go to `<name>-checkpoints/`;
-            **Stop & save** keeps what's trained so far. **Try in Generate** picks a Turbo profile for the LoRA's family and
-            adds the LoRA. The loss chart is noisy by design (each step draws a random noise level) — watch the average line.
+            **Preset** picks a built-in recipe or one of your preset files. Built in: *Fast character (512²)* — the default.
+            **Train: Attention** learns composition and subject; **Attention + FFN** also learns texture and detail (concepts,
+            typography) at a larger file. Checkpoints every N steps go to `<name>-checkpoints/`; **Stop & save** keeps what's
+            trained so far. **Try in Generate** picks a Turbo profile for the LoRA's family and adds the LoRA. The loss chart is
+            noisy by design (each step draws a random noise level) — watch the average line.
 
             ## Preset files
 
-            **Preset Files** (beside Preset) keeps training recipes as small JSON files in `<models>/presets/training/`, so
+            The **Preset** menu also keeps training recipes as small JSON files in `<models>/presets/training/`, so
             settings can be shared and new tested settings arrive without a new MossForge build. Choose one to fill the page;
             **Save Current Settings as Preset…** writes the page's settings; **Import Preset…** checks a `.json` someone sent you
             and copies it into the folder (one file is applied at once); **Show Presets Folder** opens it in Finder. A preset
@@ -642,6 +642,16 @@ extension HelpCorpus {
 
             Turn it off when the peak fits comfortably in your Mac's memory (128 GB or more at 1024²). Resolution matters far
             more than anything else: a step at 768² costs under half of one at 1024².
+
+            ### Faster characters: train small, learn fast
+
+            Measured 2026-12-20 on a 12-image character dataset (M2 Ultra, rank 32, attention + FFN, same seed): at
+            **512² with learning rate 4e-4**, the character was learned by **step 300 in ~9 minutes** and still followed new
+            prompts, and LoRAs from that run render sharp, faithful faces at 1024². At 768² with 2e-4 likeness arrived only at
+            step 300 (21 min) and went soft by 400; the Character type's 1024² / 1e-4 had no likeness after 160 steps (29 min).
+            For characters, try 512² with a higher learning rate (~25 steps per image) before a long 1024² run, and watch the
+            test images: past the best checkpoint, colours start to over-saturate. These settings are the built-in *Fast character
+            (512²)* preset and the Character type's defaults.
 
             ## Memory while training
 
