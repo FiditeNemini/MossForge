@@ -16,12 +16,12 @@ struct LoRATrainingProfileTests {
         #expect(character.factorization == .lora)
     }
 
-    @Test("style trains longest and learns texture")
+    @Test("style learns texture (attention + FFN) in fewer steps per image than a character (2026-12-21 sweep)")
     func styleSettings() throws {
         let style = try #require(LoRATrainingProfile.style.settings(imageCount: 30))
         let character = try #require(LoRATrainingProfile.character.settings(imageCount: 30))
         #expect(style.targets == .attentionAndFFN)
-        #expect(style.steps >= character.steps)
+        #expect(style.steps < character.steps)
     }
 
     @Test("steps scale with the dataset, within each type's band, on the 50-step grid")
@@ -39,7 +39,7 @@ struct LoRATrainingProfileTests {
         #expect(LoRATrainingProfile.character.settings(imageCount: 0)?.steps == LoRATrainingProfile.character.typicalSteps)
     }
 
-    @Test("Character is the tested fast recipe: 512², LR 4e-4, ~25 steps per image (2026-12-20 sweep)")
+    @Test("each type is its tested fast preset (2026-12-20/21 sweeps)")
     func characterIsTheFastPreset() throws {
         let c = try #require(LoRATrainingProfile.character.settings(imageCount: 12))
         let fast = TrainingPreset.fastCharacter
@@ -47,7 +47,12 @@ struct LoRATrainingProfileTests {
         #expect(c.learningRate == fast.learningRate)
         #expect(c.rank == fast.rank && c.targets == fast.targets)
         #expect(c.steps == 300 && c.steps == fast.steps(imageCount: 12))
-        #expect(try #require(LoRATrainingProfile.concept.settings(imageCount: 25)).resolution == 1024)
+        for (type, preset) in [(LoRATrainingProfile.concept, TrainingPreset.fastConcept), (.style, .fastStyle)] {
+            let t = try #require(type.settings(imageCount: 20))
+            #expect(t.resolution == preset.resolution && t.learningRate == preset.learningRate)
+            #expect(t.rank == preset.rank && t.targets == preset.targets)
+            #expect(t.steps == preset.steps(imageCount: 20))
+        }
     }
 
     @Test("checkpoints land about four times per run")

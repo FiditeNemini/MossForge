@@ -569,16 +569,16 @@ extension HelpCorpus {
             `trigger, caption`; use it in prompts to call the LoRA up).
 
             **LoRA type** (From images): *Character* (one person, consistent from close-up to full body — the default: the
-            measured fast recipe, 512², attention + FFN at rank 32, learning rate 4e-4, ~25 steps per image within 250–600),
-            *Concept* (an object, outfit, pose or action — attention only at rank 16, 1024², ~60 steps per image), *Style* (a look
-            applied to any subject — attention + FFN at rank 32, 1024², the longest runs) or *Custom* (set everything by hand). A
+            measured fast recipe, 512², attention + FFN at rank 32, learning rate 3e-4, ~25 steps per image within 250–600),
+            *Concept* (an object, outfit, pose or action — 512², attention only at rank 16, 4e-4, ~10 steps per image within
+            150–400), *Style* (a look applied to any subject — 512², attention + FFN at rank 32, 3e-4, ~15 steps per image within
+            250–600) or *Custom* (set everything by hand). A
             type fills rank, layers, learning rate, resolution, steps scaled to the dataset (clamped to a band, rounded to 50;
             re-scaled when you pick a new folder unless you've changed the steps) and about four checkpoints, shows the dataset size
             it suits and a **captioning tip** — the part most often got wrong. Change anything and it says *Modified* with a
-            **Reset**. Character is measured on MOSS-Image (below); Concept and Style are still community starting points for
-            Flux-class DiTs, to be replaced by measured presets.
+            **Reset**. All three types are measured on MOSS-Image (below).
 
-            **Preset** picks a built-in recipe or one of your preset files. Built in: *Fast character (512²)* — the default.
+            **Preset** picks a built-in recipe or one of your preset files. Built in: *Fast character (512²)* — the default — *Fast concept (512²)* and *Fast style (512²)*; each also sets its LoRA type.
             **Train: Attention** learns composition and subject; **Attention + FFN** also learns texture and detail (concepts,
             typography) at a larger file. Checkpoints every N steps go to `<name>-checkpoints/`; **Stop & save** keeps what's
             trained so far. **Try in Generate** picks a Turbo profile for the LoRA's family and adds the LoRA. The loss chart is
@@ -661,8 +661,24 @@ extension HelpCorpus {
             For characters, try 512² with a higher learning rate (~25 steps per image) before a long 1024² run, and watch the
             test images: past the best checkpoint, colours start to over-saturate. These settings are the built-in *Fast character
             (512²)* preset and the Character type's defaults; on a Mac with 64 GB or more the preset also turns **Save memory**
-            off (~20% faster, ~28 GB peak). A 2026-12-21 rerun showed the loss creeping up from step ~150 — 4e-4 is on the hot
-            side, but steps 200–300 rendered clean at 1024² on the Turbo; lower rates are next on the comparison list.
+            off (~20% faster, ~28 GB peak).
+
+            A 2026-12-21 comparison (same set, 300 steps, ~9–10 min each) settled the rate at **3e-4**: the likeness arrives by
+            step 100 and stays clean to 300, where 4e-4's loss crept up. 2e-4 got there only by step 200; rank 16 and LoKr (8e-4)
+            were slower still and no better.
+
+            ### Concepts and styles
+
+            Measured 2026-12-21 at 512² on two 20-image sets — a glowing crystal (object) and a grainy, flash-lit black-and-white
+            street-photo look (style) — with test prompts far from the dataset (a knight holding the crystal; a lighthouse in the
+            style):
+
+            - **Concept**: attention only at rank 16 and 4e-4 learned the object by step 100 and placed it in new scenes as well as
+              attention + FFN at rank 32. Past ~200 steps it starts to tint the whole picture, so the preset aims for ~10 steps per
+              image. Caption the object only with its trigger word; describe everything else.
+            - **Style**: rank 32, attention + FFN, at 3e-4 carried the look to unseen subjects by step 100 and held it to 300; 4e-4
+              overcooked into murky, underexposed images by 300. Caption the scenes plainly and leave the style words out, so the
+              look attaches to the trigger. A style the base model has no name for is learned this way from images that show it.
 
             ## Memory while training
 

@@ -20,11 +20,31 @@ import Testing
         #expect(TrainingPreset.builtIns.first == .fastCharacter)
         try TrainingPreset.fastCharacter.validate()
         #expect(TrainingPreset.fastCharacter.resolution == 512)
-        #expect(TrainingPreset.fastCharacter.learningRate == 4e-4)
+        #expect(TrainingPreset.fastCharacter.learningRate == 3e-4)
         #expect(TrainingPreset.fastCharacter.steps(imageCount: 12) == 300)
         #expect(TrainingPreset.fastCharacter.saveEvery(steps: 300) == 100)
         // Built-ins round-trip like files, so one can be exported and shared.
         #expect(try TrainingPreset.decode(TrainingPreset.fastCharacter.encoded()) == .fastCharacter)
+    }
+
+    @Test("2026-12-21 sweep: fast concept (attention r16, 4e-4) and fast style (r32, 3e-4) ship beside character")
+    func conceptAndStylePresetsAreBuiltIn() throws {
+        #expect(TrainingPreset.builtIns == [.fastCharacter, .fastConcept, .fastStyle])
+        for p in TrainingPreset.builtIns { try p.validate(); #expect(p.resolution == 512) }
+        let c = TrainingPreset.fastConcept, s = TrainingPreset.fastStyle
+        #expect(c.targets == .attention && c.rank == 16 && c.learningRate == 4e-4)
+        #expect(c.steps(imageCount: 20) == 200)
+        #expect(s.targets == .attentionAndFFN && s.rank == 32 && s.learningRate == 3e-4)
+        #expect(s.steps(imageCount: 20) == 300)
+        #expect(Set(TrainingPreset.builtIns.map(\.name)).count == 3)
+    }
+
+    @Test("a built-in sets its LoRA type; anything else is Custom")
+    func presetProfile() {
+        #expect(TrainingPreset.fastCharacter.profile == .character)
+        #expect(TrainingPreset.fastConcept.profile == .concept)
+        #expect(TrainingPreset.fastStyle.profile == .style)
+        #expect(fast.profile == .custom)
     }
 
     @Test func aMinimalFileDecodesAndUnknownKeysAreIgnored() throws {

@@ -178,7 +178,7 @@ struct TrainView: View {
                     }
                     Text(profile == .character
                         ? "Measured on MOSS-Image: 12 images learned in about 10 minutes on an M2 Ultra."
-                        : "Community starting points for Flux-class DiTs — not yet measured on MOSS-Image.")
+                        : "Measured on MOSS-Image: 20 images learned in about \(profile == .concept ? 6 : 10) minutes on an M2 Ultra.")
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             }

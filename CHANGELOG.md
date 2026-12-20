@@ -2,6 +2,14 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.22
+
+- **Train**: two new built-in presets from measured runs — *Fast concept (512²)* (attention only, rank 16, LR 4e-4,
+  ~10 steps per image) and *Fast style (512²)* (rank 32, LR 3e-4, ~15 steps per image) — each about 10 minutes on a
+  20-image set. Picking a built-in also sets its LoRA type, and the Concept and Style types now use these recipes.
+- **Train**: *Fast character* lowers its learning rate to 3e-4 — the likeness still arrives by step 100 and stays clean
+  to the end, without the loss creeping up.
+
 ## 0.2.21 — 2026-12-21
 
 - **Character Studio → Describe from Photo.** Qwen3.5 reads the reference photo and writes the Description from

@@ -7,11 +7,10 @@ import Foundation
 /// with a starting point for that class of adapter; Custom leaves them as they are. The Quick /
 /// Standard / Detailed presets stay the run-length (and resolution) axis beside it.
 ///
-/// The numbers follow common community practice for Flux / Qwen-Image class DiTs, scaled from
-/// MossForge's defaults (rank 16, 1e-4) — starting points, not yet measured on MOSS-Image:
-/// - Character: identity lives in fine detail, so attention + FFN at rank 32, ~80 steps per image.
-/// - Concept (an object, pose, outfit, action): composition, so attention only at rank 16.
-/// - Style: texture and palette everywhere, so attention + FFN, and the longest runs.
+/// Each type is a measured 512² preset (`TrainingPreset.fastCharacter/fastConcept/fastStyle`, 2026-12-20/21):
+/// - Character: identity lives in fine detail, so attention + FFN at rank 32, 3e-4, ~25 steps per image.
+/// - Concept (an object, pose, outfit, action): composition, so attention only at rank 16, 4e-4, ~10 per image.
+/// - Style: texture and palette everywhere, so attention + FFN at rank 32, 3e-4, ~15 per image.
 public enum LoRATrainingProfile: String, Sendable, Codable, CaseIterable, Identifiable {
     case custom, character, concept, style
 
@@ -46,10 +45,10 @@ public enum LoRATrainingProfile: String, Sendable, Codable, CaseIterable, Identi
                 + "the face and build come through — at 512² with a higher learning rate, ~10 minutes for 12 images."
         case .concept:
             "An object, outfit, pose or action you can place in new scenes. Attention only at rank 16, so "
-                + "it learns the idea without the training images' look."
+                + "it learns the idea without the training images' look — ~6 minutes for 20 images."
         case .style:
-            "A look — medium, brushwork, palette, lighting — applied to any subject. Attention + FFN and the "
-                + "longest run, so texture transfers."
+            "A look — medium, brushwork, palette, lighting — applied to any subject. Attention + FFN at rank 32 "
+                + "so texture transfers — ~10 minutes for 20 images."
         }
     }
 
@@ -78,32 +77,31 @@ public enum LoRATrainingProfile: String, Sendable, Codable, CaseIterable, Identi
         }
     }
 
-    // Character = the measured fast recipe (`TrainingPreset.fastCharacter`, 2026-12-20 sweep: learned by step 300
-    // of 12 images in ~9 min). Concept and Style keep the community 1024² / 1e-4 numbers until their own
-    // comparison runs (board `train-compare-512`).
-    var rank: Int { self == .concept ? 16 : 32 }
-    var targets: LoRATargetSet { self == .concept ? .attention : .attentionAndFFN }
-    var stepsPerImage: Int { self == .character ? 25 : self == .concept ? 60 : 80 }
-    var learningRate: Double { self == .character ? 4e-4 : 1e-4 }
-    var resolution: Int { self == .character ? 512 : 1024 }
-
-    /// Steps stay within this band whatever the dataset size (before the run-length scale).
-    public var stepBand: ClosedRange<Int> {
+    // Each type is its measured fast preset (`TrainingPreset.fastCharacter/fastConcept/fastStyle`, 2026-12-20/21
+    // sweeps at 512², board `train-compare-512`).
+    var preset: TrainingPreset {
         switch self {
-        case .custom: 1000...2500
-        case .character: 250...600
-        case .concept: 800...2000
-        case .style: 1500...3000
+        case .concept: .fastConcept
+        case .style: .fastStyle
+        case .custom, .character: .fastCharacter
         }
     }
+    var rank: Int { preset.rank }
+    var targets: LoRATargetSet { preset.targets }
+    var stepsPerImage: Int { preset.stepsPerImage ?? 25 }
+    var learningRate: Double { preset.learningRate }
+    var resolution: Int { preset.resolution }
+
+    /// Steps stay within this band whatever the dataset size (before the run-length scale).
+    public var stepBand: ClosedRange<Int> { self == .custom ? 1000...2500 : preset.stepRange }
 
     /// The run length before a dataset is picked.
     public var typicalSteps: Int {
         switch self {
         case .custom: 2000
         case .character: 300
-        case .concept: 1500
-        case .style: 2500
+        case .concept: 200
+        case .style: 300
         }
     }
 

@@ -54,12 +54,39 @@ public struct TrainingPreset: Sendable, Equatable, Codable, Identifiable {
         self.testResolution = testResolution
     }
 
-    /// Measured 2026-12-20 on a 12-image character set (M2 Ultra): learned by step 300 in ~9 min, sharp at 1024².
+    /// Measured 2026-12-20/21 on a 12-image character set (M2 Ultra): 4e-4 learned by step 300 in ~9 min but its
+    /// loss crept up; 3e-4 has the likeness by step 100 and stays clean to 300.
     public static let fastCharacter = TrainingPreset(
         name: "Fast character (512²)",
-        summary: "512², LR 4e-4, ~25 steps per image",
-        resolution: 512, rank: 32, learningRate: 4e-4, targets: .attentionAndFFN, stepsPerImage: 25, stepRange: 250...600,
+        summary: "512², LR 3e-4, ~25 steps per image",
+        resolution: 512, rank: 32, learningRate: 3e-4, targets: .attentionAndFFN, stepsPerImage: 25, stepRange: 250...600,
         checkpoints: 4, gradientCheckpointing: false, captionDropout: 0, testSteps: 20, testResolution: 512)
+
+    /// 2026-12-21, 20-image object set: attention-only rank 16 learns it by step 100 and generalises; past ~200
+    /// steps the object starts to tint the whole picture.
+    public static let fastConcept = TrainingPreset(
+        name: "Fast concept (512²)",
+        summary: "512², attention only, rank 16, LR 4e-4, ~10 steps per image",
+        resolution: 512, rank: 16, learningRate: 4e-4, targets: .attention, stepsPerImage: 10, stepRange: 150...400,
+        checkpoints: 4, gradientCheckpointing: false, captionDropout: 0, testSteps: 20, testResolution: 512)
+
+    /// 2026-12-21, 20-image photographic style set: rank 32 at 3e-4 carries the look to unseen subjects by step 100
+    /// and holds to 300; 4e-4 overcooks by 300.
+    public static let fastStyle = TrainingPreset(
+        name: "Fast style (512²)",
+        summary: "512², LR 3e-4, ~15 steps per image",
+        resolution: 512, rank: 32, learningRate: 3e-4, targets: .attentionAndFFN, stepsPerImage: 15, stepRange: 250...600,
+        checkpoints: 4, gradientCheckpointing: false, captionDropout: 0, testSteps: 20, testResolution: 512)
+
+    /// The LoRA type a built-in stands for; Custom for any other preset.
+    public var profile: LoRATrainingProfile {
+        switch self {
+        case .fastCharacter: .character
+        case .fastConcept: .concept
+        case .fastStyle: .style
+        default: .custom
+        }
+    }
 
     /// Save memory (gradient checkpointing) for this preset on a Mac with `physicalMemory` bytes: under 64 GB
     /// always on; otherwise the preset's choice (`nil` = leave the current setting).
@@ -68,7 +95,7 @@ public struct TrainingPreset: Sendable, Equatable, Codable, Identifiable {
     }
 
     /// Shipped with MossForge (the first is the Train page's default); tested recipes are added here over time.
-    public static let builtIns: [TrainingPreset] = [fastCharacter]
+    public static let builtIns: [TrainingPreset] = [fastCharacter, fastConcept, fastStyle]
 
     public enum Failure: Error, Equatable, LocalizedError {
         case notAPreset
