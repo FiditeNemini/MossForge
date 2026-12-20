@@ -101,6 +101,12 @@ struct SettingsView: View {
                     }
                     .tweakable("settings.diagnostics.actions")
                 }
+                Toggle("Write training logs", isOn: $store.settings.trainingLogsEnabled)
+                    .tweakable("settings.diagnostics.trainingLogs")
+                Text("Each training run writes a log beside its checkpoints (<name>-checkpoints/logs/): settings, every step's loss, time and memory, and any error — never captions or prompts. It is written line by line, so it survives the app being closed by a crash or by macOS running out of memory. Off by default.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .tweakable("settings.diagnostics.trainingLogs.note")
             } header: {
                 Text("Diagnostics & feedback")
             } footer: {

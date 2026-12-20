@@ -48,6 +48,9 @@ nothing and the Feedback tab only explains how to enable it. Turn them on when y
   are on, a short in-memory log of job outcomes and errors (for example "generate failed: out of memory").
 - **What is never collected:** your prompts, images, captions, gallery file names, or anything outside MossForge's
   own folders.
+- **Training logs** are a separate switch (**Write training logs**, also off by default): each training run writes a
+  plain-text log beside its checkpoints — settings, per-step loss, time and memory, errors; never captions or
+  prompts. It stays on your Mac like the checkpoints do. See [Training LoRAs](training.md#training-logs).
 - **Redaction:** folder paths become `<models>`, `<output>` or `~`; your account and computer names, e-mail and IP
   addresses, hardware addresses and unique IDs become placeholders. This runs before the assistant sees anything and
   again on the final text, including what you type. The preview shows how many details were replaced.

@@ -73,7 +73,7 @@ let usage = """
       slider: moss-mlx train --positive "old" --negative "young" --target "a portrait of a person" [--range -1:1]
               [--eta 1] [--latent-steps 10] [--preserve "male, female"] --out lora/trained/age.safetensors
       edit (experimental): moss-mlx train <folder: targets + name.txt instructions, sources in control/> --edit-pairs
-      [--lokr [--lokr-factor 8]] [--caption-dropout 0.05] [--no-checkpointing]
+      [--lokr [--lokr-factor 8]] [--caption-dropout 0.05] [--no-checkpointing] [--log]
       [--sample "test prompt" ×≤3] [--sample-steps 20] [--sample-res 512]   test images at each checkpoint
     moss-mlx train-smoke      (synthetic LoRA fit: the loss must collapse)
     moss-mlx enhance --prompt "…" [--layout] [--size WxH] [--models ../models]
@@ -252,6 +252,7 @@ do {
         }
         if let p = option("--caption-dropout").flatMap(Double.init) { trainRequest.captionDropout = p }
         trainRequest.gradientCheckpointing = !args.contains("--no-checkpointing")
+        trainRequest.writesLog = args.contains("--log")  // <name>-checkpoints/logs/<name>-<time>.log
         if isEdit { trainRequest.mode = .edit }
         if isSlider {
             // --positive "old" --negative "young" [--target "a portrait of a person"] [--range -1:1] [--eta 1]

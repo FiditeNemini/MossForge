@@ -2,6 +2,20 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.18 — 2026-12-20
+
+- **Fixed: training could close MossForge without a message.** MLX kept every step's freed buffers (~43 GB a step
+  at 1024²), so memory grew until macOS ended the app. Training now caps that cache: memory stays flat (~23 GB
+  footprint at 1024²) and losses are unchanged. If a run is ever cut off, the Train page says so next launch.
+- **Training logs (opt-in):** Settings → Diagnostics & feedback → **Write training logs** writes a plain-text log per
+  run beside its checkpoints — settings, every step's loss, time and memory, and any error; never captions or
+  prompts. Saved line by line, so it survives a crash. `moss-mlx train --log` on the command line.
+- **Training preset files:** Train → **Preset Files** saves the page's settings as a small JSON file, imports
+  presets someone sent you, and lists the ones in `<models>/presets/training/` — new tested settings no longer need
+  a new build.
+- **Faster training on big Macs:** measured times per step for each resolution and Save memory setting are in Help →
+  Training; turning Save memory off is now ~25% faster when memory allows (it no longer fills up).
+
 ## 0.2.17 — 2026-12-18
 
 - **Control LoRAs (ControlNet-style):** thedeoxen's MOSS-Image Control LoRAs — canny, depth, pose, lineart, scribble

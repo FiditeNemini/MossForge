@@ -139,6 +139,8 @@ public struct TrainingRequest: Sendable, Equatable {
     /// at 1024², attention + FFN, rank 16 on an M2 Ultra — identical losses, peak memory 101.7 → 51.3 GB,
     /// and 62 → 9.8 s/step, because without it the activations push the GPU into memory pressure.
     public var gradientCheckpointing = true
+    /// Write a per-run `TrainingLog` beside the checkpoints (Settings → Training logs; opt-in).
+    public var writesLog = false
 
     public init(
         baseModel: URL, dataset: URL, output: URL, rank: Int = 16, alpha: Double = 16, learningRate: Double = 1e-4,

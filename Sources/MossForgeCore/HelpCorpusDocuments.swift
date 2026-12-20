@@ -523,6 +523,9 @@ extension HelpCorpus {
               are on, a short in-memory log of job outcomes and errors (for example "generate failed: out of memory").
             - **What is never collected:** your prompts, images, captions, gallery file names, or anything outside MossForge's
               own folders.
+            - **Training logs** are a separate switch (**Write training logs**, also off by default): each training run writes a
+              plain-text log beside its checkpoints — settings, per-step loss, time and memory, errors; never captions or
+              prompts. It stays on your Mac like the checkpoints do. See [Training LoRAs](training.md#training-logs).
             - **Redaction:** folder paths become `<models>`, `<output>` or `~`; your account and computer names, e-mail and IP
               addresses, hardware addresses and unique IDs become placeholders. This runs before the assistant sees anything and
               again on the final text, including what you type. The preview shows how many details were replaced.
@@ -575,6 +578,29 @@ extension HelpCorpus {
             **Stop & save** keeps what's trained so far. **Try in Generate** picks a Turbo profile for the LoRA's family and
             adds the LoRA. The loss chart is noisy by design (each step draws a random noise level) — watch the average line.
 
+            ## Preset files
+
+            **Preset Files** (beside Preset) keeps training recipes as small JSON files in `<models>/presets/training/`, so
+            settings can be shared and new tested settings arrive without a new MossForge build. Choose one to fill the page;
+            **Save Current Settings as Preset…** writes the page's settings; **Import Preset…** checks a `.json` someone sent you
+            and copies it into the folder (one file is applied at once); **Show Presets Folder** opens it in Finder. A preset
+            holds settings only — never captions, prompts or file paths.
+
+            ```json
+            {
+              "format": "mossforge.training-preset", "version": 1,
+              "name": "Fast character", "summary": "768², higher learning rate",
+              "resolution": 768, "rank": 32, "learningRate": 0.0002, "targets": "attentionAndFFN", "factorization": "lora",
+              "stepsPerImage": 35, "minSteps": 300, "maxSteps": 800, "checkpoints": 4,
+              "gradientCheckpointing": false, "captionDropout": 0, "testSteps": 20, "testResolution": 512
+            }
+            ```
+
+            `format`, `name`, `resolution`, `rank`, `learningRate` and either `steps` (fixed) or `stepsPerImage` (scaled to the
+            dataset, clamped to `minSteps…maxSteps`, rounded to 50) are required; anything else left out keeps the page's
+            value. `targets` is `attention` or `attentionAndFFN`; `checkpoints` is about how many saves (0 = only at the end).
+            A file that isn't valid is skipped and named under the Preset row.
+
             ## Test images at every checkpoint
 
             Under **Test images**, give up to three prompts — or press **Suggest from Captions** and Qwen3.5 reads your
@@ -605,9 +631,33 @@ extension HelpCorpus {
             ## Save memory (gradient checkpointing)
 
             On by default. Each DiT block is recomputed in the backward pass instead of keeping its activations: results are
-            identical, memory roughly halves (1024², attention + FFN, rank 16: 101.7 → 51.3 GB peak), and on large runs it is
-            usually **faster** too (62 → 9.8 s/step in that test, because training no longer runs into memory pressure).
-            Turning it off only helps small runs on Macs with plenty of memory.
+            identical and peak memory roughly halves, at about a quarter more time per step. Measured on an M2 Ultra (192 GB),
+            12 images, attention + FFN, rank 32:
+
+            | Resolution | Save memory on | Save memory off |
+            |---|---|---|
+            | 1024² | 11.0 s/step, 51 GB peak | 8.3 s/step, 100 GB peak |
+            | 768² | 5.0 s/step, 33 GB peak | 4.3 s/step, 53 GB peak |
+            | 512² | — | 1.75 s/step, 28 GB peak |
+
+            Turn it off when the peak fits comfortably in your Mac's memory (128 GB or more at 1024²). Resolution matters far
+            more than anything else: a step at 768² costs under half of one at 1024².
+
+            ## Memory while training
+
+            MossForge caps MLX's buffer cache at 4 GB during a run. Before 0.2.18 it didn't: each 1024² step left ~43 GB of
+            freed buffers in the cache, memory grew by that much every step, and on long runs macOS closed MossForge without a
+            message once memory ran out. If a run is cut off like that, the Train page says so the next time you open
+            MossForge.
+
+            ## Training logs
+
+            **Settings → Diagnostics & feedback → Write training logs** (off by default) writes one plain-text log per run to
+            `<name>-checkpoints/logs/<name>-<date>-<time>.log`: the app and Mac, the run's settings, each phase, every step's
+            loss, noise level, time, aspect bucket and memory (MLX active / cache / peak and the app's footprint — what macOS
+            counts), each checkpoint and any error. Captions and test prompts are never written. Each line is saved to disk as
+            it is written, so if MossForge is closed mid-run the last line shows how far it got and what memory looked like. A
+            failed run's message on the Train page ends with the log's path. On the command line: `moss-mlx train --log`.
 
             ## Sliders
 
@@ -665,7 +715,8 @@ extension HelpCorpus {
             moss-mlx generate --prompt "make the sky purple" --reference before.png --lora edit.safetensors@1
             ```
 
-            `--no-checkpointing` turns gradient checkpointing off; the command prints the training loop's peak memory.
+            `--no-checkpointing` turns gradient checkpointing off; `--log` writes the training log; the command prints the
+            training loop's peak memory. `MOSSFORGE_TRAIN_CACHE_GB` changes the cache cap (default 4).
 
             """#
         ),

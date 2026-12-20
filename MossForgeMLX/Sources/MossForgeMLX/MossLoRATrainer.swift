@@ -56,11 +56,55 @@ public enum MossLoRATrainer {
         _ req: TrainingRequest, samples: [TrainingSample], paths: MossModelPaths, ditDType: DType = .float16,
         progress: ProgressHandler? = nil
     ) async throws -> TrainingResult {
+        // Settings → Training logs (opt-in): a synced line-by-line record, so a run that kills the app leaves
+        // its last step, phase and memory on disk. A log that can't be opened never blocks training.
+        let log: TrainingLog? = req.writesLog ? try? TrainingLog(url: TrainingLog.url(output: req.output, started: Date())) : nil
+        if let log {
+            TrainingLog.header(request: req, imageCount: samples.count, system: .current).forEach { log.write($0) }
+            log.write("start: \(memorySnapshot().description)")
+            progress?(GenerationProgress(step: 0, totalSteps: req.steps, message: "log: \(log.url.path)"))
+        }
+        // MLX keeps freed buffers in its cache up to the memory limit (most of RAM). Training freed ~43 GB of
+        // activations a step at 1024² and reused almost none of it: 44 → 87 → 131 GB cache over three steps,
+        // until macOS killed the app (2026-12-20, 192 GB Mac). A small cache cap frees them instead.
+        let cacheLimit = Memory.cacheLimit
+        Memory.cacheLimit = trainingCacheLimit
+        defer { Memory.cacheLimit = cacheLimit }
+        do {
+            let result = try await run(req, samples: samples, paths: paths, ditDType: ditDType, progress: progress, log: log)
+            log?.write(String(format: "finished: %d steps in %.0f s → %@", result.steps, result.seconds, result.output.lastPathComponent))
+            return result
+        } catch is CancellationError {
+            log?.write("stopped before the first step — nothing saved")
+            throw CancellationError()
+        } catch {
+            log?.write("failed: \(error)  (\(memorySnapshot().description))")
+            throw error
+        }
+    }
+
+    /// MLX buffer-cache cap while training (bytes). `MOSSFORGE_TRAIN_CACHE_GB` overrides it for measurements.
+    static var trainingCacheLimit: Int {
+        let gb = ProcessInfo.processInfo.environment["MOSSFORGE_TRAIN_CACHE_GB"].flatMap(Double.init) ?? 4
+        return Int(gb * 1_073_741_824)
+    }
+
+    /// MLX active / cache / peak and the process footprint now.
+    static func memorySnapshot() -> TrainingLog.Memory {
+        TrainingLog.Memory(active: Memory.activeMemory, cache: Memory.cacheMemory, peak: Memory.peakMemory,
+            footprint: TrainingLog.processFootprint())
+    }
+
+    static func run(
+        _ req: TrainingRequest, samples: [TrainingSample], paths: MossModelPaths, ditDType: DType,
+        progress: ProgressHandler?, log: TrainingLog?
+    ) async throws -> TrainingResult {
         try req.validate(sampleCount: samples.count)
         let t0 = Date()
         let total = req.steps
         func report(_ step: Int, _ message: String, loss: Double? = nil) {
             progress?(GenerationProgress(step: step, totalSteps: total, message: message, value: loss))
+            if loss == nil { log?.write("\(message)  (\(memorySnapshot().description))") }  // phases; steps log below
         }
 
         let slider = req.mode == .slider
@@ -217,7 +261,7 @@ public enum MossLoRATrainer {
         let sampleSize = MossDimensions.fit(pixels: req.samplePixels, ratio: "1:1")
         let sampleReference: MLXArray? = try req.mode == .edit
             ? samples.first?.control.map { vae.encode(try PixelImage.load($0, width: sampleSize.width, height: sampleSize.height)) } : nil
-        func renderSamples(at step: Int) throws {
+        func renderSamples(at step: Int, honouringCancellation: Bool = true) throws {
             guard let negative = testNegative, !testContexts.isEmpty else { return }
             dit.references = sampleReference.map { [$0] } ?? []
             defer { dit.references = [] }
@@ -226,7 +270,7 @@ public enum MossLoRATrainer {
                 steps: req.sampleSteps, cfg: req.sampleCFG, shift: 5, slg: .official))
             var files: [URL] = []
             for (index, context) in testContexts.enumerated() {
-                try Task.checkCancellation()
+                if honouringCancellation { try Task.checkCancellation() }
                 report(step, "test image \(index + 1)/\(testContexts.count) at step \(step)")
                 var adapters: [String: MossDiT.TrainableLoRA] = [:]
                 for (i, m) in modules.enumerated() {
@@ -266,6 +310,7 @@ public enum MossLoRATrainer {
             if Task.isCancelled { break }
             let started = Date()
             var sigma: Double
+            var bucket = ""
             if slider {
                 // Concept Sliders (on MOSS's flow sampler): partly denoise a latent with
                 // the frozen model, then train the LoRA at weight m to move the target's velocity by m·η/peak
@@ -294,6 +339,7 @@ public enum MossLoRATrainer {
                 sigma = at.sigma
             } else {
                 let s = prepared[Int(rng.next() % UInt64(prepared.count))]
+                bucket = "\(s.x0.dim(3) * 16)×\(s.x0.dim(2) * 16)"
                 dit.references = s.reference.map { [$0] } ?? []
                 sigma = schedule.sigma(u: Double(rng.next() >> 11) / Double(1 << 53))
                 let noise = MLXRandom.normal(s.x0.shape, key: MLXRandom.key(rng.next()))
@@ -324,8 +370,11 @@ public enum MossLoRATrainer {
             let recent = stepTimes.suffix(20)
             report(finished, String(format: "step %d/%d · loss %.4f (avg %.4f) · σ %.2f · %.2f s/step",
                 finished, total, l, ema!, sigma, recent.reduce(0, +) / Double(recent.count)), loss: l)
+            log?.write(TrainingLog.stepLine(step: finished, total: total, loss: l, average: ema!, sigma: sigma,
+                seconds: stepTimes.last!, bucket: bucket.isEmpty ? "slider" : bucket, memory: memorySnapshot()))
             if req.saveEvery > 0, finished % req.saveEvery == 0, finished < total {
                 try save(checkpointURL(req.output, step: finished), step: finished)
+                log?.write("saved checkpoint \(checkpointURL(req.output, step: finished).lastPathComponent)")
                 try renderSamples(at: finished)
             }
         }
@@ -336,8 +385,10 @@ public enum MossLoRATrainer {
         guard finished > 0 else { throw CancellationError() }
         report(finished, "saving \(req.output.lastPathComponent)")
         try save(req.output, step: finished)
-        // A stopped run still gets its final row (cancellation is cleared for this last render).
-        try? await Task { try renderSamples(at: finished) }.value
+        log?.write("saved \(req.output.lastPathComponent)")
+        // A stopped run still gets its final row. It renders here, on the training loop's thread: MLX keeps
+        // its Metal command encoders per thread, and the old `Task { }` hop crashed in `set_input_array`.
+        try? renderSamples(at: finished, honouringCancellation: false)
         MLX.GPU.clearCache()
         return TrainingResult(output: req.output, steps: finished, losses: losses, seconds: Date().timeIntervalSince(t0))
     }

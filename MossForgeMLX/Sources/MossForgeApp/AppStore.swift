@@ -22,6 +22,9 @@ struct AppSettings: Codable, Equatable {
     var profiles: [GenerationProfile] = []
     /// Settings → Diagnostics & feedback. Off by default: nothing is recorded until the user turns it on.
     var diagnosticsEnabled = false
+    /// Settings → Diagnostics & feedback → Training logs. Off by default: when on, each training run writes
+    /// a plain-text log (settings, per-step loss, timing, memory, errors) beside its checkpoints.
+    var trainingLogsEnabled = false
     /// Settings → Models: the Hugging Face repo setup downloads the model bundle from.
     var modelBundleRepo = ModelBundleSource.defaultRepo
     /// Settings → Prompts: edits to the enhancer, captioner and slider instructions (only edits are stored).
@@ -34,7 +37,7 @@ struct AppSettings: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case theme, modelsDirectory, outputDirectory, egressEnabled, serverPort, idleUnloadMinutes, overrides, profiles, diagnosticsEnabled
-        case modelBundleRepo, residencyMode, prompts, bookmarks
+        case modelBundleRepo, residencyMode, prompts, bookmarks, trainingLogsEnabled
     }
 
     /// Tolerant: a field added after the settings were saved keeps its default instead of resetting all.
@@ -50,6 +53,7 @@ struct AppSettings: Codable, Equatable {
         overrides = (try? c.decode(MossModelLayout.Overrides.self, forKey: .overrides)) ?? d.overrides
         profiles = (try? c.decode([GenerationProfile].self, forKey: .profiles)) ?? d.profiles
         diagnosticsEnabled = (try? c.decode(Bool.self, forKey: .diagnosticsEnabled)) ?? d.diagnosticsEnabled
+        trainingLogsEnabled = (try? c.decode(Bool.self, forKey: .trainingLogsEnabled)) ?? d.trainingLogsEnabled
         modelBundleRepo = (try? c.decode(String.self, forKey: .modelBundleRepo)) ?? d.modelBundleRepo
         residencyMode = (try? c.decode(MossResidencyMode.self, forKey: .residencyMode)) ?? d.residencyMode
         prompts = (try? c.decode(MossPrompts.self, forKey: .prompts)) ?? d.prompts
@@ -791,6 +795,8 @@ final class AppStore {
         var lokrFactor = -1
         var captionDropout = 0.0
         var checkpointing = true
+        /// The preset file last applied (shown under the Preset row; cleared by a built-in preset).
+        var presetFile: String?
 
         /// The type's settings for a dataset of `imageCount` images at the current preset; `nil` for Custom.
         func profileSettings(imageCount: Int) -> LoRATrainingProfile.Settings? {
@@ -813,6 +819,7 @@ final class AppStore {
         /// Apply the preset: with a type, its resolution + the type's settings at its run length.
         mutating func apply(_ p: Preset, imageCount: Int) {
             preset = p
+            presetFile = nil
             guard profile == .custom || mode != .dataset else {
                 resolution = p == .quick ? 512 : 1024
                 applyProfile(imageCount: imageCount)
@@ -831,9 +838,15 @@ final class AppStore {
     }
 
     var trainDraft = TrainDraft()
+    /// Train → Preset files: the valid presets in `<models>/presets/training/` (`refreshTrainPresets`).
+    var trainPresets: [TrainingPreset] = []
+    /// What the last preset action did, or why it couldn't ("Imported …", "Skipped broken.json").
+    var trainPresetStatus = ""
     private(set) var trainProgress: GenerationProgress?
     private(set) var trainLosses: [Double] = []
-    private(set) var trainStatus = ""
+    private(set) var trainStatus = TrainingRunMarker.interruptedRunNotice() ?? ""
+    /// This run's log (Settings → Write training logs), once the trainer has opened it.
+    private(set) var trainLog: URL?
     private(set) var lastTrained: URL?
     /// The run's test images, one row per checkpoint (step 0 = before training).
     private(set) var trainSampleRows: [TrainingSamples.Row] = []
@@ -895,6 +908,7 @@ final class AppStore {
         withTests.lokrFactor = d.lokrFactor
         withTests.captionDropout = d.mode == .dataset ? d.captionDropout : 0
         withTests.gradientCheckpointing = d.checkpointing
+        withTests.writesLog = settings.trainingLogsEnabled
         if d.mode == .edit { withTests.mode = .edit }
         let request = withTests
         let samples: [TrainingSample] = switch d.mode {
@@ -907,12 +921,19 @@ final class AppStore {
         trainStatus = ""
         lastTrained = nil
         trainProgress = GenerationProgress(step: 0, totalSteps: d.steps, message: "queued")
+        trainLog = nil
+        TrainingRunMarker.set(output: output)
         let (engine, queue) = (engine, inferenceQueue)
         trainTask = Task {
+            defer { TrainingRunMarker.clear() }
             do {
                 let r = try await queue.run {
                     try await engine.trainLoRA(request, samples: samples) { p in
                         Task { @MainActor in
+                            if p.message.hasPrefix("log: ") {
+                                self.trainLog = URL(fileURLWithPath: String(p.message.dropFirst(5)))
+                                TrainingRunMarker.set(output: output, log: self.trainLog)
+                            }
                             self.trainProgress = p
                             if let v = p.value { self.trainLosses.append(v) }
                             if !p.files.isEmpty { self.addSampleRow(p.files) }
@@ -926,7 +947,7 @@ final class AppStore {
             } catch is CancellationError {
                 trainStatus = "Stopped before the first step — nothing saved."
             } catch {
-                trainStatus = "\(error)"
+                trainStatus = "\(error)" + (trainLog.map { " Log: \($0.path)" } ?? "")
                 note(.error, "train", "rank \(d.rank), \(d.resolution)²: \(error)")
             }
             trainProgress = nil
@@ -1135,5 +1156,29 @@ final class AppStore {
     func loraSidecar(_ url: URL) -> ModelSidecar {
         library.loras.first { $0.url.standardizedFileURL == url.standardizedFileURL }?.sidecar
             ?? ModelSidecar.inferred(fileName: url.lastPathComponent, isLoRA: true, siblings: [])
+    }
+}
+
+/// Notices a training run that never finished: set when one starts, cleared when it ends in any
+/// way the app sees. Still set at launch → the app was closed mid-run (a crash, or macOS ending it
+/// when memory ran out), which otherwise leaves no message at all.
+enum TrainingRunMarker {
+    private static let key = "train.runningMarker"
+
+    static func set(output: URL, log: URL? = nil) {
+        UserDefaults.standard.set(["output": output.path, "log": log?.path ?? ""], forKey: key)
+    }
+
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+
+    /// The Train page's status after a run was cut off (then forgets it).
+    static func interruptedRunNotice() -> String? {
+        guard let m = UserDefaults.standard.dictionary(forKey: key) as? [String: String], let output = m["output"] else { return nil }
+        clear()
+        let name = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
+        let log = m["log"].flatMap { $0.isEmpty ? nil : $0 }
+        return "The last training run (\(name)) didn't finish: MossForge was closed mid-run — a crash, or macOS ending it "
+            + "when memory ran out. Checkpoints saved before that are in \(name)-checkpoints. "
+            + (log.map { "Its log: \($0)" } ?? "Turn on Settings → Write training logs to record the next run.")
     }
 }

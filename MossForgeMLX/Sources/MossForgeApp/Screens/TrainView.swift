@@ -12,6 +12,8 @@ struct TrainView: View {
     @Environment(AppStore.self) private var store
     @State private var captioning: BatchCaptionJob?
     @State private var enlarged: URL?
+    @State private var namingPreset = false
+    @State private var presetName = ""
 
     var body: some View {
         PersistentHSplit(key: "train", sized: .leading, defaultWidth: 440, range: 380...720, otherMin: 420) {
@@ -181,6 +183,37 @@ struct TrainView: View {
         } label: { Label("LoRA type", systemImage: "person.crop.square.badge.camera") }
     }
 
+    /// Preset files in `<models>/presets/training/`: apply one, save the current settings, import, reveal.
+    private var presetFilesMenu: some View {
+        Menu("Preset Files") {
+            if store.trainPresets.isEmpty {
+                Text("No preset files yet")
+            } else {
+                ForEach(store.trainPresets) { p in
+                    Button(p.summary.isEmpty ? p.name : "\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+                }
+            }
+            Divider()
+            Button("Save Current Settings as Preset…") {
+                presetName = store.trainDraft.presetFile ?? ""
+                namingPreset = true
+            }
+            Button("Import Preset…") { store.importTrainPresets(imageCount: dataset.count) }
+            Button("Show Presets Folder") { store.revealTrainPresets() }
+        }
+        .fixedSize()
+        .onAppear { store.refreshTrainPresets() }
+        .alert("Save as preset", isPresented: $namingPreset) {
+            TextField("Name", text: $presetName)
+            Button("Save") { store.saveTrainPreset(named: presetName) }
+                .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Resolution, rank, layers, learning rate, steps, checkpoints and test-image settings — no captions or prompts.")
+        }
+        .tweakable("train.settings.presetFiles")
+    }
+
     private var settingsSection: some View {
         @Bindable var store = store
         return GroupBox {
@@ -189,10 +222,21 @@ struct TrainView: View {
                     Picker("Preset", selection: $store.trainDraft.preset) { ForEach(AppStore.TrainDraft.Preset.allCases) { Text($0.rawValue).tag($0) } }
                         .fixedSize()
                     Button("Apply") { store.trainDraft.apply(store.trainDraft.preset, imageCount: dataset.count) }
+                    presetFilesMenu
                 }
                 .tweakable("train.settings.preset")
-                Text(usesProfile ? store.trainDraft.preset.typeDetail : store.trainDraft.preset.detail)
-                    .font(.caption).foregroundStyle(.secondary)
+                if let file = store.trainDraft.presetFile {
+                    Text("From preset file “\(file)” — steps scaled to this dataset.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .tweakable("train.settings.presetFile")
+                } else {
+                    Text(usesProfile ? store.trainDraft.preset.typeDetail : store.trainDraft.preset.detail)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !store.trainPresetStatus.isEmpty {
+                    Text(store.trainPresetStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .tweakable("train.settings.presetStatus")
+                }
                 Divider()
                 Stepper("Steps: \(store.trainDraft.steps)", value: $store.trainDraft.steps, in: 50...20000, step: 50)
                     .tweakable("train.settings.steps")
