@@ -112,6 +112,18 @@ public struct TrainingRequest: Sendable, Equatable {
     public var samplePixels = 512 * 512
     public var sampleCFG = 3.0
     public var sampleSeed: UInt64 = 42
+    /// Render dataset test images the way the LoRA gets used — SFT + the Turbo (akhaliq 4-step, CFG 1) — when
+    /// those files are installed. Base + CFG 3 exaggerates a LoRA (looks burned when it isn't, 2026-12-21).
+    public var sampleTurbo = true
+
+    /// How the test images are sampled, given whether the Turbo's files (SFT DiT + 4-step LoRA) exist.
+    public func sampleRecipe(turboAvailable: Bool) -> TrainingSampleRecipe {
+        if sampleTurbo, turboAvailable, mode == .dataset {
+            let t = MossVariant.turbo.defaults
+            return TrainingSampleRecipe(usesTurbo: true, steps: t.steps, cfg: t.cfg, slg: .off)
+        }
+        return TrainingSampleRecipe(usesTurbo: false, steps: sampleSteps, cfg: sampleCFG, slg: .official)
+    }
 
     // Slider mode (Concept Sliders, image-free).
     public var mode: TrainingMode = .dataset
@@ -431,5 +443,16 @@ public enum LoRAFactorization: String, Sendable, Codable, CaseIterable, Identifi
             candidate += 1
         }
         return (m, dimension / m)
+    }
+}
+
+/// The test-image sampler: SFT + Turbo (4 steps, CFG 1) or the training model at the request's steps and CFG.
+public struct TrainingSampleRecipe: Sendable, Equatable {
+    public var usesTurbo: Bool
+    public var steps: Int
+    public var cfg: Double
+    public var slg: SkipLayerGuidance
+    public init(usesTurbo: Bool, steps: Int, cfg: Double, slg: SkipLayerGuidance) {
+        (self.usesTurbo, self.steps, self.cfg, self.slg) = (usesTurbo, steps, cfg, slg)
     }
 }

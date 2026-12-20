@@ -57,9 +57,15 @@ public struct TrainingPreset: Sendable, Equatable, Codable, Identifiable {
     /// Measured 2026-12-20 on a 12-image character set (M2 Ultra): learned by step 300 in ~9 min, sharp at 1024².
     public static let fastCharacter = TrainingPreset(
         name: "Fast character (512²)",
-        summary: "512², LR 4e-4, ~25 steps per image — a 12-image character in about 10 minutes",
+        summary: "512², LR 4e-4, ~25 steps per image",
         resolution: 512, rank: 32, learningRate: 4e-4, targets: .attentionAndFFN, stepsPerImage: 25, stepRange: 250...600,
-        checkpoints: 4, captionDropout: 0, testSteps: 20, testResolution: 512)
+        checkpoints: 4, gradientCheckpointing: false, captionDropout: 0, testSteps: 20, testResolution: 512)
+
+    /// Save memory (gradient checkpointing) for this preset on a Mac with `physicalMemory` bytes: under 64 GB
+    /// always on; otherwise the preset's choice (`nil` = leave the current setting).
+    public func savesMemory(physicalMemory: UInt64) -> Bool? {
+        physicalMemory < MossMemoryTier.recommendedBytes ? true : gradientCheckpointing
+    }
 
     /// Shipped with MossForge (the first is the Train page's default); tested recipes are added here over time.
     public static let builtIns: [TrainingPreset] = [fastCharacter]

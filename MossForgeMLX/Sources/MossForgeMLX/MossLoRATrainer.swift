@@ -52,15 +52,22 @@ public enum MossLoRATrainer {
         var reference: MLXArray?  // edit training: the source image's clean tokens
     }
 
+    /// The model test images render on instead of the training DiT: SFT + the Turbo LoRA (4 steps, CFG 1).
+    public struct Preview: Sendable {
+        public var dit: URL
+        public var turbo: LoRASpec
+        public init(dit: URL, turbo: LoRASpec) { (self.dit, self.turbo) = (dit, turbo) }
+    }
+
     public static func train(
         _ req: TrainingRequest, samples: [TrainingSample], paths: MossModelPaths, ditDType: DType = .float16,
-        progress: ProgressHandler? = nil
+        preview: Preview? = nil, progress: ProgressHandler? = nil
     ) async throws -> TrainingResult {
         // Settings → Training logs (opt-in): a synced line-by-line record, so a run that kills the app leaves
         // its last step, phase and memory on disk. A log that can't be opened never blocks training.
         let log: TrainingLog? = req.writesLog ? try? TrainingLog(url: TrainingLog.url(output: req.output, started: Date())) : nil
         if let log {
-            TrainingLog.header(request: req, imageCount: samples.count, system: .current).forEach { log.write($0) }
+            TrainingLog.header(request: req, imageCount: samples.count, system: .current, turboTests: preview != nil).forEach { log.write($0) }
             log.write("start: \(memorySnapshot().description)")
             progress?(GenerationProgress(step: 0, totalSteps: req.steps, message: "log: \(log.url.path)"))
         }
@@ -71,7 +78,8 @@ public enum MossLoRATrainer {
         Memory.cacheLimit = trainingCacheLimit
         defer { Memory.cacheLimit = cacheLimit }
         do {
-            let result = try await run(req, samples: samples, paths: paths, ditDType: ditDType, progress: progress, log: log)
+            let result = try await run(
+                req, samples: samples, paths: paths, ditDType: ditDType, preview: preview, progress: progress, log: log)
             log?.write(String(format: "finished: %d steps in %.0f s → %@", result.steps, result.seconds, result.output.lastPathComponent))
             return result
         } catch is CancellationError {
@@ -97,7 +105,7 @@ public enum MossLoRATrainer {
 
     static func run(
         _ req: TrainingRequest, samples: [TrainingSample], paths: MossModelPaths, ditDType: DType,
-        progress: ProgressHandler?, log: TrainingLog?
+        preview: Preview? = nil, progress: ProgressHandler?, log: TrainingLog?
     ) async throws -> TrainingResult {
         try req.validate(sampleCount: samples.count)
         let t0 = Date()
@@ -256,18 +264,32 @@ public enum MossLoRATrainer {
             try ModelSidecar(families: [req.family], strength: 1, notes: notes).write(for: url)
         }
 
-        // Test images with the adapters as they are now: the official flow sampler (CFG + uncond-skip SLG)
-        // at a fixed seed per prompt, so each row differs only by what the LoRA has learned.
+        // Test images with the adapters as they are now, at a fixed seed per prompt so each row differs only by
+        // what the LoRA has learned. With the Turbo installed they render as the LoRA gets used — SFT + akhaliq
+        // 4-step, CFG 1 (that DiT is loaded per round and dropped, so training memory doesn't grow); otherwise
+        // the training DiT on the official flow sampler (CFG + uncond-skip SLG).
+        let recipe = req.sampleRecipe(turboAvailable: preview != nil)
+        if recipe.usesTurbo, let preview {
+            log?.write("test images on \(preview.dit.lastPathComponent) + \(preview.turbo.url.lastPathComponent): \(recipe.steps) steps, CFG \(recipe.cfg)")
+        }
         let sampleSize = MossDimensions.fit(pixels: req.samplePixels, ratio: "1:1")
         let sampleReference: MLXArray? = try req.mode == .edit
             ? samples.first?.control.map { vae.encode(try PixelImage.load($0, width: sampleSize.width, height: sampleSize.height)) } : nil
         func renderSamples(at step: Int, honouringCancellation: Bool = true) throws {
             guard let negative = testNegative, !testContexts.isEmpty else { return }
-            dit.references = sampleReference.map { [$0] } ?? []
-            defer { dit.references = [] }
+            let sampler: MossDiT
+            if recipe.usesTurbo, let preview {
+                report(step, "loading \(preview.dit.lastPathComponent) for test images")
+                sampler = try MossDiT.load(url: preview.dit, dtype: ditDType)
+                try sampler.attachLoRA(preview.turbo)
+            } else {
+                sampler = dit
+            }
+            sampler.references = sampleReference.map { [$0] } ?? []
+            defer { sampler.references = []; sampler.trainable = [:] }
             let plan = MossSamplerPlan(request: GenerationRequest(
-                prompt: "test", variant: req.family == .sft ? .sft : .base, width: sampleSize.width, height: sampleSize.height,
-                steps: req.sampleSteps, cfg: req.sampleCFG, shift: 5, slg: .official))
+                prompt: "test", variant: recipe.usesTurbo || req.family == .sft ? .sft : .base,
+                width: sampleSize.width, height: sampleSize.height, steps: recipe.steps, cfg: recipe.cfg, shift: 5, slg: recipe.slg))
             var files: [URL] = []
             for (index, context) in testContexts.enumerated() {
                 if honouringCancellation { try Task.checkCancellation() }
@@ -276,14 +298,14 @@ public enum MossLoRATrainer {
                 for (i, m) in modules.enumerated() {
                     adapters[m + ".weight"] = .init(down: params[2 * i], up: params[2 * i + 1], scale: scale * testMultipliers[index], kronecker: lokr)
                 }
-                dit.trainable = testMultipliers[index] == 0 ? [:] : adapters
+                sampler.trainable = testMultipliers[index] == 0 ? [:] : adapters
                 // A slider's images share one seed (only the weight changes); test prompts get one each.
                 var x = MLXRandom.normal([1, MossLatentFormat.tokenChannels, sampleSize.height / 16, sampleSize.width / 16],
                     key: MLXRandom.key(req.sampleSeed &+ UInt64(slider ? 0 : index)))
                 for s in plan.steps {
                     var branches = [MossDiT.Branch(context: context)]
                     if s.usesNegative { branches.append(MossDiT.Branch(context: negative, skipLayers: Set(s.uncondSkipLayers))) }
-                    let v = dit.velocities(x, timestep: s.timestep, branches: branches)
+                    let v = sampler.velocities(x, timestep: s.timestep, branches: branches)
                     let prediction = s.usesNegative ? v[1] + Float(plan.cfg) * (v[0] - v[1]) : v[0]
                     x = x + Float(s.nextSigma - s.sigma) * prediction
                     eval(x)

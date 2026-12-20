@@ -69,7 +69,8 @@ public final class TrainingLog: @unchecked Sendable {
     }
 
     /// What the run is: app, Mac, settings, model and dataset size (no captions or prompts).
-    public static func header(request r: TrainingRequest, imageCount: Int, system: System) -> [String] {
+    /// `turboTests`: the test images run on SFT + the Turbo (`TrainingRequest.sampleRecipe`).
+    public static func header(request r: TrainingRequest, imageCount: Int, system: System, turboTests: Bool = false) -> [String] {
         let side = Int(Double(r.pixels).squareRoot())
         let adapter = r.factorization == .lokr
             ? "LoKr factor \(r.lokrFactor <= 0 ? "auto" : "\(r.lokrFactor)")" : "rank \(r.rank) / alpha \(r.alpha)"
@@ -82,7 +83,8 @@ public final class TrainingLog: @unchecked Sendable {
         ]
         let tests = r.mode == .slider ? r.sliderTestWeights.count : r.preparedSamplePrompts.count
         lines.append(tests > 0
-            ? "test images: \(tests) at \(Int(Double(r.samplePixels).squareRoot()))², \(r.sampleSteps) steps, CFG \(r.sampleCFG)"
+            ? { let t = r.sampleRecipe(turboAvailable: turboTests)
+                return "test images: \(tests) at \(Int(Double(r.samplePixels).squareRoot()))², \(t.usesTurbo ? "SFT + Turbo, " : "")\(t.steps) steps, CFG \(t.cfg)" }()
             : "test images: none")
         return lines
     }

@@ -774,7 +774,7 @@ final class AppStore {
         var factorization: LoRAFactorization = .lora
         var lokrFactor = -1
         var captionDropout = 0.0
-        var checkpointing = true
+        var checkpointing = TrainingPreset.fastCharacter.savesMemory(physicalMemory: MossMemoryTier.physicalMemory) ?? true
         /// The preset last applied (built-in or file), shown under the Preset row.
         var presetFile: String? = TrainingPreset.fastCharacter.name
 

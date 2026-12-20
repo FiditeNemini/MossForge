@@ -70,6 +70,9 @@ import Testing
         #expect(text.contains("gradient checkpointing on"))
         #expect(text.contains("base.safetensors"))
         #expect(!text.contains("secret prompt"))
+        #expect(text.contains("test images: 1 at 512², 20 steps, CFG 3.0"))
+        let turbo = TrainingLog.header(request: r, imageCount: 12, system: .init(app: "x", os: "y", memoryGB: 1), turboTests: true)
+        #expect(turbo.contains("test images: 1 at 512², SFT + Turbo, 4 steps, CFG 1.0"))
     }
 
     @Test func processFootprintIsReadable() {

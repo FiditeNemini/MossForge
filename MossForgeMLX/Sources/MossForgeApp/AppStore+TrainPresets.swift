@@ -25,7 +25,7 @@ extension AppStore {
         d.lokrFactor = p.lokrFactor
         d.steps = p.steps(imageCount: imageCount)
         d.saveEvery = p.saveEvery(steps: d.steps)
-        if let v = p.gradientCheckpointing { d.checkpointing = v }
+        if let v = p.savesMemory(physicalMemory: MossMemoryTier.physicalMemory) { d.checkpointing = v }
         if let v = p.captionDropout { d.captionDropout = v }
         if let v = p.testSteps { d.testSteps = v }
         if let v = p.testResolution { d.testResolution = v }

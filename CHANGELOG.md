@@ -2,6 +2,15 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.20 — 2026-12-21
+
+- **Training test images look like real use.** They now render on the SFT model + the Turbo (4 steps, CFG 1) with the
+  LoRA as trained so far — about 4 s each instead of 23 s. The old Base + CFG 3 previews made a healthy LoRA look
+  burned. (Without the Turbo installed they fall back to the old way.)
+- **Fast character is faster:** on Macs with 64 GB or more the preset turns Save memory off.
+- The Preset menu lists just the names; the summary shows under it.
+- Training logs name the sampler the test images used.
+
 ## 0.2.19 — 2026-12-20
 
 - **Fast character training is the default.** The Train page now starts on the built-in **Fast character (512²)**

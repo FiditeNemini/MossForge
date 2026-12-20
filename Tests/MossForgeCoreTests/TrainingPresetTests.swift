@@ -118,3 +118,29 @@ import Testing
         #expect(library.load().presets.count == 1)
     }
 }
+
+@Suite struct TrainingPreviewTests {
+    @Test func testImagesUseTheTurboWhenItsFilesAreThere() {
+        let u = URL(fileURLWithPath: "/tmp/x")
+        var r = TrainingRequest(baseModel: u, dataset: u, output: u)
+        let turbo = r.sampleRecipe(turboAvailable: true)
+        #expect(turbo == .init(usesTurbo: true, steps: 4, cfg: 1, slg: .off))
+        let base = r.sampleRecipe(turboAvailable: false)
+        #expect(base == .init(usesTurbo: false, steps: r.sampleSteps, cfg: r.sampleCFG, slg: .official))
+        r.sampleTurbo = false
+        #expect(!r.sampleRecipe(turboAvailable: true).usesTurbo)
+        r.sampleTurbo = true
+        r.mode = .edit  // edit references stay on the Base flow sampler
+        #expect(!r.sampleRecipe(turboAvailable: true).usesTurbo)
+    }
+
+    @Test func savingMemoryFollowsThePresetOnlyOnBigMacs() {
+        let fast = TrainingPreset.fastCharacter
+        #expect(fast.gradientCheckpointing == false)
+        #expect(fast.savesMemory(physicalMemory: 192 << 30) == false)
+        #expect(fast.savesMemory(physicalMemory: 36 << 30) == true)  // under 64 GB: always save memory
+        var unset = fast
+        unset.gradientCheckpointing = nil
+        #expect(unset.savesMemory(physicalMemory: 192 << 30) == nil)  // keep whatever is set
+    }
+}

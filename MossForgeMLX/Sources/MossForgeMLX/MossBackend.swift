@@ -533,7 +533,15 @@ public actor MossBackend: EngineBackend {
         // Training owns the GPU: drop resident models first.
         await releaseResidentModels()
         let paths = try MossModelPaths.resolve(models: models, variant: .base, overrides: overrides, dit: request.baseModel)
-        return try await MossLoRATrainer.train(request, samples: samples, paths: paths, ditDType: options.ditDType, progress: progress)
+        // Test images on SFT + the Turbo when both are installed (as the LoRA gets used); else the training DiT.
+        let preview: MossLoRATrainer.Preview? = {
+            guard request.sampleTurbo, let turbo = try? turboVariantLoRA(),
+                let sft = try? MossModelPaths.resolve(models: models, variant: .sft, overrides: overrides, dit: nil).dit,
+                FileManager.default.fileExists(atPath: sft.path) else { return nil }
+            return .init(dit: sft, turbo: turbo)
+        }()
+        return try await MossLoRATrainer.train(
+            request, samples: samples, paths: paths, ditDType: options.ditDType, preview: preview, progress: progress)
     }
 
     public func releaseResidentModels() async {

@@ -190,7 +190,7 @@ struct TrainView: View {
         Menu(store.trainDraft.presetFile ?? "Choose…") {
             Section("Built in") {
                 ForEach(TrainingPreset.builtIns) { p in
-                    Button("\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+                    Button(p.name) { store.applyTrainPreset(p, imageCount: dataset.count) }
                 }
             }
             Section("Preset files") {
@@ -198,7 +198,7 @@ struct TrainView: View {
                     Text("None yet — save or import one")
                 } else {
                     ForEach(store.trainPresets) { p in
-                        Button(p.summary.isEmpty ? p.name : "\(p.name) — \(p.summary)") { store.applyTrainPreset(p, imageCount: dataset.count) }
+                        Button(p.name) { store.applyTrainPreset(p, imageCount: dataset.count) }
                     }
                 }
             }
@@ -232,7 +232,10 @@ struct TrainView: View {
                     presetFilesMenu
                 }
                 .tweakable("train.settings.preset")
-                Text(store.trainDraft.presetFile.map { "From “\($0)” — steps scaled to this dataset." }
+                Text(store.trainDraft.presetFile.map { name in
+                    let summary = (TrainingPreset.builtIns + store.trainPresets).first { $0.name == name }?.summary ?? ""
+                    return summary.isEmpty ? "Steps scaled to this dataset." : "\(summary) — steps scaled to this dataset."
+                }
                     ?? (usesProfile ? "From the \(store.trainDraft.profile.title) type." : "Custom settings."))
                     .font(.caption).foregroundStyle(.secondary)
                     .tweakable("train.settings.presetFile")
@@ -412,7 +415,9 @@ struct TrainView: View {
                 .tweakable("train.testPrompts.suggest")
                 }
                 HStack {
-                    Stepper("\(store.trainDraft.testSteps) steps", value: $store.trainDraft.testSteps, in: 4...50, step: 2)
+                    if store.trainDraft.mode != .dataset {  // dataset test images run on the Turbo's 4 steps
+                        Stepper("\(store.trainDraft.testSteps) steps", value: $store.trainDraft.testSteps, in: 4...50, step: 2)
+                    }
                     Picker("Size", selection: $store.trainDraft.testResolution) {
                         ForEach([384, 512, 768], id: \.self) { Text("\($0)²").tag($0) }
                     }
@@ -421,6 +426,9 @@ struct TrainView: View {
                 .tweakable("train.testPrompts.options")
                 Text(store.trainDraft.mode == .slider
                     ? "One prompt (empty = the target) at the range's − end, 0 and + end — before training, at every save and at the end, same seed. Each set adds about \(estimate)."
+                    : store.trainDraft.mode == .dataset
+                    ? "Rendered the way you'll use the LoRA — SFT + Turbo, 4 steps, CFG 1 — before training, at every save and at "
+                        + "the end, same seed each time, so only the LoRA changes. The trigger word is added. Each set adds about \(estimate)."
                     : "Rendered before training, at every save and at the end — same seed each time, so only the LoRA changes. "
                         + "The trigger word is added. Each set adds about \(estimate) to the run.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -429,10 +437,13 @@ struct TrainView: View {
     }
 
     /// Rough time per set of test images (CFG = two passes per step; measured ≈0.12 s/pass at 512² on an M2 Ultra).
+    /// Dataset sets run on the Turbo: 4 single passes each, plus ~5 s to load the SFT DiT for the set.
     private var estimate: String {
         let n = store.trainDraft.mode == .slider ? 3 : max(1, store.trainDraft.testPrompts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count)
         let side = Double(store.trainDraft.testResolution) / 512
-        let seconds = Double(n * store.trainDraft.testSteps * 2) * 0.12 * side * side + Double(n)
+        let turbo = store.trainDraft.mode == .dataset
+        let passes = turbo ? 4 : store.trainDraft.testSteps * 2
+        let seconds = Double(n * passes) * 0.12 * side * side + Double(n) + (turbo ? 5 : 0)
         return seconds < 60 ? String(format: "%.0f s", seconds) : String(format: "%.1f min", seconds / 60)
     }
 

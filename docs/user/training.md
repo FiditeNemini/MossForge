@@ -59,8 +59,11 @@ rendered **before training**, at **every save** and at the **end**, with the **s
 in the bottom half of the progress pane differs only by what the LoRA has learned (drag the splitter between the loss chart
 and the images to resize them). Click an image to inspect it: **Fit**, **100%**, **200%** or **400%** (actual pixels,
 scrollable), its pixel size, **Show in Finder**, and the same prompt at every checkpoint along the bottom; right-click a
-thumbnail to share or save. Defaults: 20 steps at 512² (a few seconds per image on an M2 Ultra —
-the panel shows an estimate). The trigger word is added automatically. Images are saved in
+thumbnail to share or save. Dataset test images render **the way you'll use the LoRA** — the SFT model + the Turbo
+(akhaliq 4-step, CFG 1) with the adapters as trained so far — at 512² (about 4 s per image on an M2 Ultra; the SFT
+model is loaded for each set and dropped again, so training memory doesn't grow). Without the Turbo installed they fall
+back to the training model at 20 steps, CFG 3, which exaggerates a LoRA: colours look burned well before the LoRA
+itself is. Slider and edit test images stay on the training model (the panel shows an estimate). The trigger word is added automatically. Images are saved in
 `<name>-checkpoints/samples/`. Watch for the point where the subject is learned but the prompt still works —
 later steps can start copying the training images (overfitting).
 
@@ -101,7 +104,9 @@ prompts, and LoRAs from that run render sharp, faithful faces at 1024². At 768�
 step 300 (21 min) and went soft by 400; the Character type's 1024² / 1e-4 had no likeness after 160 steps (29 min).
 For characters, try 512² with a higher learning rate (~25 steps per image) before a long 1024² run, and watch the
 test images: past the best checkpoint, colours start to over-saturate. These settings are the built-in *Fast character
-(512²)* preset and the Character type's defaults.
+(512²)* preset and the Character type's defaults; on a Mac with 64 GB or more the preset also turns **Save memory**
+off (~20% faster, ~28 GB peak). A 2026-12-21 rerun showed the loss creeping up from step ~150 — 4e-4 is on the hot
+side, but steps 200–300 rendered clean at 1024² on the Turbo; lower rates are next on the comparison list.
 
 ## Memory while training
 
