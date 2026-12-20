@@ -105,4 +105,48 @@ struct CharacterDatasetPlanTests {
         #expect(p.hasPrefix("Show the person from picture 1 in a new photograph: full-body shot, standing in a park. Keep their face"))
         #expect(!p.contains(".."))
     }
+
+    static let who = "a woman in her thirties with copper-red hair, green eyes and freckles"
+
+    @Test("the enhanced prompt keeps the description word for word")
+    func finalPromptKeepsTheDescription() {
+        // The enhancer paraphrased the person away: the description goes back in after the framing.
+        let p = CharacterDatasetPlan.finalPrompt(
+            enhanced: "A close-up portrait of a redhead smiling by a window.", shot: .closeUp, angle: "side profile", description: Self.who)
+        #expect(p.hasPrefix("close-up portrait of \(Self.who), A close-up portrait"))
+        #expect(p.hasSuffix("side profile."))
+        // Kept verbatim: nothing added.
+        let kept = "close-up portrait of \(Self.who), smiling by a window, side profile."
+        #expect(CharacterDatasetPlan.finalPrompt(enhanced: kept, shot: .closeUp, angle: "side profile", description: Self.who) == kept)
+    }
+
+    @Test("training captions leave the description out so the trigger learns the look")
+    func trainingCaptionDropsTheDescription() {
+        let prompt = "close-up portrait of \(Self.who), smiling by a window, soft light, side profile."
+        #expect(CharacterDatasetPlan.trainingCaption(prompt: prompt, description: Self.who)
+            == "close-up portrait, smiling by a window, soft light, side profile.")
+        let mid = "A waist-up shot of \(Self.who) sitting in a café."
+        #expect(CharacterDatasetPlan.trainingCaption(prompt: mid, description: Self.who) == "A waist-up shot sitting in a café.")
+        #expect(CharacterDatasetPlan.trainingCaption(prompt: "no person named", description: Self.who) == "no person named")
+        #expect(CharacterDatasetPlan.trainingCaption(prompt: prompt, description: "  ") == prompt)
+    }
+
+    @Test("a near-verbatim description (commas for \"and\") still counts, in prompts and captions")
+    func descriptionMatchToleratesCommasAndAnd() {
+        let who = "a middle-aged woman with fair skin and a slightly oval face, hazel eyes, and a straight nose"
+        let enhanced = "A full-body action shot captures a middle-aged woman with fair skin, a slightly oval face, hazel eyes, "
+            + "and a straight nose, mid-stride on a windy beach."
+        let p = CharacterDatasetPlan.finalPrompt(enhanced: enhanced, shot: .fullBodyAction, description: who)
+        #expect(p == enhanced)  // framing and description both already there: nothing added
+        #expect(CharacterDatasetPlan.trainingCaption(prompt: enhanced, description: who)
+            == "A full-body action shot captures, mid-stride on a windy beach.")
+    }
+
+    @Test("an angle the enhancer half-wrote isn't appended again")
+    func angleNotDoubled() {
+        let p = CharacterDatasetPlan.finalPrompt(
+            enhanced: "close-up portrait of her, captured from a front view.", shot: .closeUp, angle: "front view, looking at the camera")
+        #expect(!p.contains("front view, front view"))
+        #expect(p.hasSuffix("looking at the camera."))
+    }
 }

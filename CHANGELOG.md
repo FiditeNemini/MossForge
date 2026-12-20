@@ -2,6 +2,17 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.21 — 2026-12-21
+
+- **Character Studio → Describe from Photo.** Qwen3.5 reads the reference photo and writes the Description from
+  lasting traits only — eye and hair colour, skin, freckles, build, age — leaving out clothes, setting, expression and
+  hairstyle, which change from shot to shot.
+- **Steadier character prompts.** The prompt writer keeps the description word for word and invents the clothes and
+  setting itself, so hair and eyes no longer drift between images; no more doubled camera angles.
+- **Better training captions.** Exported captions leave the description out (`trigger, close-up portrait, smiling…`),
+  so the trigger word learns the look.
+- Settings → Prompts: the Character Studio prompt rules and the describe instruction are editable, with Try it.
+
 ## 0.2.20 — 2026-12-21
 
 - **Training test images look like real use.** They now render on the SFT model + the Turbo (4 steps, CFG 1) with the

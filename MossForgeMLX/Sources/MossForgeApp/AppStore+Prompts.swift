@@ -37,7 +37,8 @@ extension AppStore {
         switch kind {
         case .caption: return engine.capabilities.contains(.captioning) && promptLabImage != nil
         case .slider: return canChat
-        case .enhancerRules, .enhancerCaption, .enhancerLayout: return engine.capabilities.contains(.promptEnhancing)
+        case .characterDescribe: return engine.capabilities.contains(.captioning) && promptLabImage != nil
+        case .enhancerRules, .enhancerCaption, .enhancerLayout, .characterRules: return engine.capabilities.contains(.promptEnhancing)
         }
     }
 
@@ -61,6 +62,11 @@ extension AppStore {
                     case .caption:
                         let c = try await engine.caption(CaptionRequest(image: image!, reference: input, prompts: prompts))
                         return "Long\n\(c.long)\n\nMedium\n\(c.medium)\n\nShort\n\(c.short)"
+                    case .characterRules:
+                        return try await engine.enhancePrompt(PromptEnhanceRequest(prompt: input, prompts: prompts, character: true))
+                    case .characterDescribe:
+                        let c = try await engine.caption(CaptionRequest(image: image!, detail: .short, prompts: prompts.describingCharacter))
+                        return "Description\n\(c.short)\n\nIn detail\n\(c.long)"
                     case .slider:
                         let reply = try await engine.chat(
                             ChatRequest(messages: SliderConceptDraft.messages(for: input, prompts: prompts), maxTokens: 200, temperature: 0.3))

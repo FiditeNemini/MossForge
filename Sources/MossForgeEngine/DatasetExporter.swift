@@ -128,8 +128,11 @@ public enum GalleryDataset {
     public static func item(image: URL, meta: [String: Any], detail: CaptionDetail) -> DatasetExportItem {
         let prompt = meta["prompt"] as? String ?? ""
         let isJSON = prompt.trimmingCharacters(in: .whitespaces).hasPrefix("{")
+        // Character Studio images carry a training caption without the character description (the trigger
+        // carries the look); it beats a VLM recaption, which would describe the hair and eyes again.
+        let characterCaption = (meta["character"] as? [String: Any])?["caption"] as? String
         return DatasetExportItem(
             source: image, nameHint: isJSON || prompt.isEmpty ? image.deletingPathExtension().lastPathComponent : prompt,
-            caption: GallerySidecar.caption(in: meta)?.text(detail) ?? "", prompt: prompt)
+            caption: characterCaption ?? GallerySidecar.caption(in: meta)?.text(detail) ?? "", prompt: prompt)
     }
 }

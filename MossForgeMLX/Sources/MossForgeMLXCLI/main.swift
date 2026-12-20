@@ -76,11 +76,12 @@ let usage = """
       [--lokr [--lokr-factor 8]] [--caption-dropout 0.05] [--no-checkpointing] [--log]
       [--sample "test prompt" ×≤3] [--sample-steps 20] [--sample-res 512]   test images at each checkpoint
     moss-mlx train-smoke      (synthetic LoRA fit: the loss must collapse)
-    moss-mlx enhance --prompt "…" [--layout] [--size WxH] [--models ../models]
+    moss-mlx enhance --prompt "…" [--layout] [--size WxH] [--character] [--models ../models]   (--character: Character Studio rules)
     moss-mlx upscale <in.png> [--scale 2] [--method vosr|esrgan] [--esrgan-model file.safetensors] [--out out.png]
                      [--seed 42] [--tile 512] [--overlap 256] [--soften off|light|medium|strong]
                      [--color wavelet|adain|none] [--batch 4] [--models ../models]
     moss-mlx caption <image> [--detail long|medium|short] [--reference "…"] [--max-pixels 1048576] [--seed 0] [--json]
+                     [--character]   (Character Studio → Describe from Photo: lasting traits only)
     moss-mlx ask "<question>" [--models dir]   Help → Ask: answer from the bundled docs with Qwen3.5
                      [--models ../models]
     moss-mlx serve [--models ../models] [--port 7860] [--lan] [--keep-encoder] [--residency auto|keepLoaded|saveMemory] [--idle-unload minutes(10; 0 = never)]
@@ -209,7 +210,8 @@ do {
         }
         let engine = MossEngine(backend: MossBackend(models: URL(fileURLWithPath: option("--models") ?? "../models")))
         let start = Date()
-        let text = try await engine.enhancePrompt(PromptEnhanceRequest(prompt: prompt, layout: args.contains("--layout"), canvas: canvas)) { p in
+        let text = try await engine.enhancePrompt(PromptEnhanceRequest(
+            prompt: prompt, layout: args.contains("--layout"), canvas: canvas, character: args.contains("--character"))) { p in
             FileHandle.standardError.write(Data("\r\u{1B}[K\(p.message)".utf8))
         }
         FileHandle.standardError.write(Data(String(format: "\r\u{1B}[Kenhanced in %.1fs\n", Date().timeIntervalSince(start)).utf8))
@@ -385,7 +387,8 @@ do {
         let request = CaptionRequest(
             image: URL(fileURLWithPath: image), detail: detail, reference: option("--reference"),
             maxPixels: option("--max-pixels").flatMap(Int.init) ?? CaptionRequest.defaultMaxPixels,
-            seed: option("--seed").flatMap(UInt64.init) ?? 0)
+            seed: option("--seed").flatMap(UInt64.init) ?? 0,
+            prompts: args.contains("--character") ? MossPrompts().describingCharacter : MossPrompts())
         let engine = MossEngine(backend: MossBackend(models: URL(fileURLWithPath: option("--models") ?? "../models")))
         let start = Date()
         let caption = try await engine.caption(request) { p in FileHandle.standardError.write(Data("\r\u{1B}[K\(p.message)".utf8)) }

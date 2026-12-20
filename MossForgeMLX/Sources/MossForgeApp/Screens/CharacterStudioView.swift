@@ -46,8 +46,21 @@ struct CharacterStudioView: View {
                                 sizing: .resizable(key: "character.description", default: ProseEditor.height(lines: 3), range: 30...400)
                             ).tweakable("character.description")
                         }
-                        Text("Written into every prompt. Describe what never changes: face, hair, build, age.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .top) {
+                            Text("Written into every prompt word for word, and left out of the training captions so the trigger word "
+                                + "learns the look. Describe what never changes: eye and hair colour, skin, build, age.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 6)
+                            if store.characterDescribing { ProgressView().controlSize(.small) }
+                            Button { store.describeCharacterFromPhoto() } label: { Label("Describe from Photo", systemImage: "eye") }
+                                .controlSize(.small)
+                                .disabled(store.character.referencePhoto == nil || store.characterDescribing || store.characterRunning
+                                    || !store.engine.capabilities.contains(.captioning))
+                                .help(store.character.referencePhoto == nil
+                                    ? "Add a reference photo first"
+                                    : "Qwen3.5 reads the photo and writes the lasting traits — not clothes, setting or hairstyle")
+                                .tweakable("character.describe")
+                        }
                         referencePhoto.tweakable("character.reference")
                     }
                     .textFieldStyle(.roundedBorder)

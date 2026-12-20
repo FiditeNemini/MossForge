@@ -5,7 +5,7 @@ import Foundation
 /// changed that prompt. A blank edit stays blank in the editor but sends the built-in.
 public struct MossPrompts: Sendable, Equatable, Codable {
     public enum Kind: String, Sendable, CaseIterable, Identifiable {
-        case enhancerRules, enhancerCaption, enhancerLayout, caption, slider
+        case enhancerRules, enhancerCaption, enhancerLayout, caption, slider, characterRules, characterDescribe
         public var id: String { rawValue }
 
         public var title: String {
@@ -15,6 +15,8 @@ public struct MossPrompts: Sendable, Equatable, Codable {
             case .enhancerLayout: "Prompt enhancer — layout answer"
             case .caption: "Captioner"
             case .slider: "Slider concept"
+            case .characterRules: "Character Studio — prompt rules"
+            case .characterDescribe: "Character Studio — describe from photo"
             }
         }
 
@@ -26,6 +28,8 @@ public struct MossPrompts: Sendable, Equatable, Codable {
             case .enhancerLayout: "Answer format for Layout from Prompt. {width} and {height} become the canvas size."
             case .caption: "Caption and Train → caption the dataset. {{reference}} becomes the existing caption, or (none)."
             case .slider: "Train → Slider → Suggest. Must answer the four labelled lines."
+            case .characterRules: "Added to the enhancer's rules when Character Studio writes dataset prompts."
+            case .characterDescribe: "Character Studio → Describe from Photo. Must answer the captioner's JSON; caption.short becomes the Description."
             }
         }
 
@@ -36,6 +40,8 @@ public struct MossPrompts: Sendable, Equatable, Codable {
             case .enhancerLayout: MossEnhancerPrompt.layoutTemplate
             case .caption: MossCaptionPrompt.template
             case .slider: SliderConceptDraft.systemPrompt
+            case .characterRules: CharacterDatasetPlan.enhancerRules
+            case .characterDescribe: CharacterDatasetPlan.describePrompt
             }
         }
     }
@@ -62,12 +68,20 @@ public struct MossPrompts: Sendable, Equatable, Codable {
     public mutating func resetAll() { edits.removeAll() }
 
     /// The enhancer's system prompt for a caption or a Layout draft on `canvas`.
-    public func enhancerSystem(layout: Bool, canvas: Dimensions) -> String {
+    /// `character`: Character Studio dataset prompts — its rules go between the common rules and the answer format.
+    public func enhancerSystem(layout: Bool, canvas: Dimensions, character: Bool = false) -> String {
         let format = layout
             ? resolved(.enhancerLayout).replacingOccurrences(of: "{width}", with: "\(canvas.width)")
                 .replacingOccurrences(of: "{height}", with: "\(canvas.height)")
             : resolved(.enhancerCaption)
-        return resolved(.enhancerRules) + "\n\n" + format
+        return resolved(.enhancerRules) + "\n\n" + (character ? resolved(.characterRules) + "\n\n" : "") + format
+    }
+
+    /// These prompts with the captioner's instruction swapped for Describe from Photo's (same JSON answer).
+    public var describingCharacter: MossPrompts {
+        var p = self
+        p[.caption] = resolved(.characterDescribe)
+        return p
     }
 
     // Stored as {kindRawValue: text}; unknown keys (a later release's prompts) are ignored.

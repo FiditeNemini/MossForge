@@ -78,4 +78,24 @@ struct MossPromptsTests {
         #expect(PromptEnhanceRequest(prompt: "x").prompts.isDefault)
         #expect(CaptionRequest(image: URL(fileURLWithPath: "/a.png")).prompts.isDefault)
     }
+
+    @Test func characterDatasetPromptsAddRulesThatKeepTheDescription() {
+        let prompts = MossPrompts()
+        let plain = prompts.enhancerSystem(layout: false, canvas: .init(width: 1024, height: 1024))
+        let character = prompts.enhancerSystem(layout: false, canvas: .init(width: 1024, height: 1024), character: true)
+        #expect(!plain.contains("character-LoRA dataset"))
+        #expect(character.contains("character-LoRA dataset") && character.contains("word for word"))
+        #expect(character.hasSuffix(prompts.resolved(.enhancerCaption)))  // the answer format stays last
+        #expect(PromptEnhanceRequest(prompt: "x", character: true).character)
+    }
+
+    @Test func describeFromPhotoAsksForLastingTraitsInTheCaptionSchema() {
+        let p = MossPrompts()
+        let text = p.resolved(.characterDescribe)
+        for word in ["eye colour", "hair colour", "clothing", "background", "\"short\""] { #expect(text.contains(word)) }
+        // It runs through the captioner: the caption prompt is swapped for it.
+        let swapped = p.describingCharacter
+        #expect(swapped.resolved(.caption) == text)
+        #expect(MossCaptionPrompt.instruction(reference: nil, prompts: swapped) == text)
+    }
 }

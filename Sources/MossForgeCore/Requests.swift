@@ -232,11 +232,15 @@ public struct PromptEnhanceRequest: Sendable, Equatable {
     public var canvas: Dimensions
     /// The enhancer's instructions (Settings → Prompts); built-in by default.
     public var prompts: MossPrompts
+    /// A Character Studio dataset prompt: adds the character rules (keep the description, vary the rest).
+    public var character: Bool
 
     public init(
-        prompt: String, layout: Bool = false, canvas: Dimensions = Dimensions(width: 1024, height: 1024), prompts: MossPrompts = MossPrompts()
+        prompt: String, layout: Bool = false, canvas: Dimensions = Dimensions(width: 1024, height: 1024), prompts: MossPrompts = MossPrompts(),
+        character: Bool = false
     ) {
         self.prompts = prompts
+        self.character = character
         self.prompt = prompt
         self.layout = layout
         self.canvas = canvas

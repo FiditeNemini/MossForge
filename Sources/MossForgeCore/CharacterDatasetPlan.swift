@@ -134,15 +134,64 @@ public enum CharacterDatasetPlan {
         return UInt64(s == 0 ? 1 : s)
     }
 
-    /// The prompt to render: the enhanced text, with the framing and camera angle re-added
-    /// when the enhancer dropped them. A greedy enhancer rewrites "full-body shot" away (which
-    /// crops the dataset) and can fold "three-quarter view from the left/right" into one prompt.
-    public static func finalPrompt(enhanced: String, shot: CharacterShot, angle: String? = nil) -> String {
+    /// Rules added to the enhancer's system prompt for dataset prompts (Settings → Prompts can edit them).
+    /// The description is the identity: a paraphrase ("a redhead") drifts the hair or eyes between images,
+    /// and a LoRA can only learn what stays the same.
+    public static let enhancerRules = """
+        This prompt is one image of a character-LoRA dataset: the same person in many photographs. Keep the \
+        character description that follows "of" word for word, once, near the start. Never add, change or \
+        contradict physical traits — face, eye colour, hair colour, skin, freckles or marks, build, age; don't \
+        name a hairstyle or hair length unless the request does. From the scene given, invent specific, ordinary \
+        clothing, setting, light, pose and expression, varied and realistic. Keep the framing and the camera angle \
+        given. One person only, the whole head in frame, natural photographic realism, no visible text, logos or \
+        watermarks. Two to four sentences.
+        """
+
+    /// Describe from Photo: the captioner's instruction swapped for this one (same JSON schema, so the
+    /// recaption parser reads it); `caption.short` becomes the Description.
+    public static let describePrompt = """
+        You describe a person for a character-LoRA dataset: what stays the same in every photograph of them. \
+        Return exactly one JSON object with this schema:
+        {
+          "caption": {
+            "long": "every lasting physical trait you can see, in detail",
+            "medium": "the lasting traits in two or three sentences",
+            "short": "one line: a [man/woman/person] in their [age range] with [hair colour and texture], [eye colour] eyes, [skin tone and marks] and a [build] build, plus any distinctive feature"
+          },
+          "watermark": [],
+          "borders": ["none"]
+        }
+
+        Rules:
+        - Describe only lasting traits: apparent age range, gender presentation, skin tone, freckles, moles, \
+        scars or tattoos, face shape, eye colour, eyebrows, nose, lips, hair colour and texture, facial hair, build.
+        - Leave out what changes between photos: clothing, accessories, makeup, expression, pose, background, \
+        lighting, camera and image style. Leave out hair length and hairstyle unless they are very distinctive.
+        - Name colours precisely (copper red, ash blonde, dark brown, hazel, grey-blue). If something isn't clearly \
+        visible, leave it out rather than guess.
+        - No names, no ethnicity labels, no opinions about attractiveness.
+        - caption.short starts with "a" and has no full stop.
+        - Return only the JSON object, without Markdown or explanations.
+        """
+
+    /// The prompt to render: the enhanced text, with the framing, the character description and the camera
+    /// angle re-added when the enhancer dropped them. A greedy enhancer rewrites "full-body shot" away (which
+    /// crops the dataset), paraphrases the person ("a redhead", which drifts the identity) and can fold
+    /// "three-quarter view from the left/right" into one prompt.
+    public static func finalPrompt(enhanced: String, shot: CharacterShot, angle: String? = nil, description: String = "") -> String {
         var text = enhanced.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.lowercased().contains(shot.framing) { text = "\(shot.framing), \(text)" }
-        if let angle, !text.lowercased().contains(angle.lowercased()) {
+        let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !who.isEmpty, descriptionRange(in: text, description: who) == nil {
+            text = "\(shot.framing) of \(who), \(text)"
+        } else if !text.lowercased().contains(shot.framing) {
+            text = "\(shot.framing), \(text)"
+        }
+        // Each part of the angle ("front view", "looking at the camera") once: the enhancer often keeps one.
+        let missing = (angle ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !text.lowercased().contains($0.lowercased()) }
+        if !missing.isEmpty {
             let trimmed = text.hasSuffix(".") ? String(text.dropLast()) : text
-            text = "\(trimmed), \(angle)."
+            text = "\(trimmed), \(missing.joined(separator: ", "))."
         }
         return text
     }
@@ -155,6 +204,50 @@ public enum CharacterDatasetPlan {
         let body = p.hasSuffix(".") ? String(p.dropLast()) : p
         return "Show the person from picture 1 in a new photograph: \(body). "
             + "Keep their face, hairstyle, hair colour, skin, freckles and eye colour exactly the same."
+    }
+
+    /// The caption to train on: the prompt with the character description taken out, so the trigger word
+    /// (which the export prefixes) carries the look instead of the words — "close-up portrait of a woman with
+    /// red hair, smiling" → "close-up portrait, smiling". Unchanged when the description isn't in it.
+    public static func trainingCaption(prompt: String, description: String) -> String {
+        let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !who.isEmpty, let r = descriptionRange(in: prompt, description: who) else { return prompt }
+        var before = String(prompt[..<r.lowerBound])
+        for joiner in [" of ", " featuring ", " showing "] where before.lowercased().hasSuffix(joiner) {
+            before = String(before.dropLast(joiner.count))
+        }
+        before = before.trimmingCharacters(in: .whitespaces)
+        let after = String(prompt[r.upperBound...])
+        let joined = (before + after).replacingOccurrences(of: "  ", with: " ")
+        return joined.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Where the description sits in `text`, matched word by word — case, punctuation and "and" are ignored,
+    /// because the enhancer keeps the words but turns "fair skin and a slightly oval face" into "fair skin,
+    /// a slightly oval face". `nil` when it isn't there.
+    public static func descriptionRange(in text: String, description: String) -> Range<String.Index>? {
+        func words(_ s: String) -> [(word: String, range: Range<String.Index>)] {
+            var out: [(String, Range<String.Index>)] = []
+            var i = s.startIndex
+            while i < s.endIndex {
+                guard s[i].isLetter || s[i].isNumber else { i = s.index(after: i); continue }
+                var j = i
+                while j < s.endIndex, s[j].isLetter || s[j].isNumber || s[j] == "-" || s[j] == "'" { j = s.index(after: j) }
+                let w = s[i..<j].lowercased()
+                if w != "and" { out.append((w, i..<j)) }
+                i = j
+            }
+            return out
+        }
+        let want = words(description).map(\.word)
+        let have = words(text)
+        guard !want.isEmpty, have.count >= want.count else { return nil }
+        for start in 0...(have.count - want.count) where have[start].word == want[0] {
+            if (0..<want.count).allSatisfy({ have[start + $0].word == want[$0] }) {
+                return have[start].range.lowerBound..<have[start + want.count - 1].range.upperBound
+            }
+        }
+        return nil
     }
 
     /// A training caption: the trigger word first, then the image's prompt.

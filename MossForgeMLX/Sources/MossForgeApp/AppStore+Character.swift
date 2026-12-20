@@ -70,6 +70,32 @@ extension AppStore {
         return gallery.filter { collectionsByImage[$0]?.contains(name) == true }
     }
 
+    /// Describe from Photo: the VLM reads the reference photo for lasting traits (eye and hair colour, skin,
+    /// build — not clothes, setting or hairstyle) and writes the Description.
+    func describeCharacterFromPhoto() {
+        guard let photo = character.referencePhoto, !characterDescribing, engine.capabilities.contains(.captioning) else { return }
+        let (engine, queue, prompts) = (engine, inferenceQueue, settings.prompts.describingCharacter)
+        characterDescribing = true
+        characterStatus = "Reading the reference photo…"
+        Task {
+            do {
+                let c = try await queue.run {
+                    try await engine.caption(CaptionRequest(image: photo, detail: .short, prompts: prompts)) { p in
+                        Task { @MainActor in self.characterStatus = p.message }
+                    }
+                }
+                var text = c.short.trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.hasSuffix(".") { text.removeLast() }
+                character.description = text
+                characterStatus = "Description written from the photo — check it, then Write Prompts."
+            } catch {
+                characterStatus = "Couldn't describe the photo: \(error)"
+                note(.error, "character", "describe: \(error)")
+            }
+            characterDescribing = false
+        }
+    }
+
     func cancelCharacter() {
         guard characterRunning else { return }
         characterStatus = "Cancelling…"
@@ -133,13 +159,13 @@ extension AppStore {
             characterRows[i].state = .enhancing
             let job = characterRows[i].job
             let request = PromptEnhanceRequest(
-                prompt: job.enhanceInput, canvas: job.shot.dimensions(pixels: character.pixels), prompts: settings.prompts)
+                prompt: job.enhanceInput, canvas: job.shot.dimensions(pixels: character.pixels), prompts: settings.prompts, character: true)
             let enhanced = try await queue.run {
                 if Task.isCancelled { throw EngineError.cancelled }
                 return try await engine.enhancePrompt(request, progress: nil)
             }
             characterRows[i].prompt = CharacterDatasetPlan.finalPrompt(
-                enhanced: enhanced, shot: job.shot, angle: CharacterDatasetPlan.angles[job.variation])
+                enhanced: enhanced, shot: job.shot, angle: CharacterDatasetPlan.angles[job.variation], description: character.description)
             characterRows[i].state = .ready
             characterProgress = Double(n + 1) / Double(todo.count)
         }
@@ -166,7 +192,10 @@ extension AppStore {
             let url = try Self.save(result, request: request, in: output)
             var meta = GallerySidecar.read(for: url)
             meta = GallerySidecar.setting(GallerySidecar.collections(in: meta).union([name]), in: meta)
-            meta["character"] = ["name": name, "trigger": character.trigger, "shot": row.job.shot.rawValue] as [String: Any]
+            meta["character"] = [
+                "name": name, "trigger": character.trigger, "shot": row.job.shot.rawValue,
+                "caption": CharacterDatasetPlan.trainingCaption(prompt: row.prompt, description: character.description),
+            ] as [String: Any]
             if reference != nil {
                 // The caption a dataset export uses stays the row's prompt; the edit instruction is kept beside it.
                 meta["edit_prompt"] = request.prompt

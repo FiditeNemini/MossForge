@@ -479,6 +479,8 @@ final class AppStore {
     /// The planned images for the current run, with their prompts and results.
     var characterRows: [CharacterRow] = []
     var characterRunning = false
+    /// Describe from Photo is reading the reference photo.
+    var characterDescribing = false
     var characterStatus = "Ready."
     var characterProgress = 0.0
     var characterTask: Task<Void, Never>?

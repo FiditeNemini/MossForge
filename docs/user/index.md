@@ -225,7 +225,11 @@ output folder with a sidecar recording their source; captions are stored in the 
 ![Layout → image in the app](../assets/app-layout-turbo-1024.png)
 
 **Character Studio** (sidebar) builds a character-LoRA dataset in one run. Give the character a name (also the
-gallery collection), a trigger word and a description of what never changes (face, hair, build, age). Each **seed
+gallery collection), a trigger word and a description of what never changes — eye and hair colour, skin, freckles,
+build, age — and nothing that does (clothes, setting, pose, expression; a description that says "sitting at a café"
+puts every image in that café). With a reference photo, **Describe from Photo** has Qwen3.5 read it and write just
+those lasting traits (it leaves out hair length and style too, which can change; ~30 s). The prompt writer keeps the
+description word for word in every prompt and invents the clothes and setting from the row. Each **seed
 prompt** row is a framing — close-up, head & shoulders, waist up, knee up, full body, full-body action — plus a
 scenario; every row is enhanced into *N* prompts (**Variations per row**, 1–8), each asking for a different camera
 angle (front, three-quarter left/right, profile, low, high, candid, over the shoulder), then rendered with its own
@@ -234,7 +238,9 @@ faces are small, so more pixels keep them sharper). Model, Turbo, sampling and s
 **Write Prompts** lets you read and edit them first; **Build** (bottom right, ⌘↩) writes and renders in one go. The default 6 × 5 = 30
 images is a pool: character LoRAs train best on about 20–25 varied images (15 at the least), so cull the ones that
 look least alike — right-click → **Move to Trash** marks the row removed and it is never re-rendered — then
-**Export Dataset…** (toolbar, beside **Open Gallery**) writes what's left as `name.png` + `name.txt` (`trigger, prompt`), ready for Train → LoRA type
+**Export Dataset…** (toolbar, beside **Open Gallery**) writes what's left as `name.png` + `name.txt` (`trigger, prompt`
+with the description taken out — e.g. `amelia woman, close-up portrait, smiling by a window` — so the trigger word
+learns the look instead of the words), ready for Train → LoRA type
 *Character*. A **reference photo** (drop it next to the description) makes the character far more consistent:
 every row restages that person through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
 preferred because it restages; Edit-HQ keeps the photo's framing. **Strength** (default 0.7) is that LoRA's

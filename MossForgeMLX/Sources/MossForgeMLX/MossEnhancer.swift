@@ -32,7 +32,8 @@ public final class MossEnhancer: @unchecked Sendable {
         var retry: (answer: String, error: String)?
         for attempt in 1...2 {
             let chat = MossEnhancerPrompt.chat(
-                prompt: request.prompt, layout: request.layout, canvas: request.canvas, retry: retry, prompts: request.prompts)
+                prompt: request.prompt, layout: request.layout, canvas: request.canvas, retry: retry, prompts: request.prompts,
+                character: request.character)
             var produced = 0
             var sampling = sampling
             sampling.seed &+= UInt64(attempt)

@@ -28,8 +28,8 @@ Caption; your questions never leave the computer.
 - Follow-up questions ("and for Base?") use the conversation so far. **New chat** starts over; chats are not saved.
 - The first question loads Qwen3.5 (about 18 GB; the first answer takes roughly 10–15 s on an M2 Ultra); the next
   ones are faster. Generating an image unloads it again.
-- "How do I…" questions are answered from the user guides; ask about the internals ("how does the Turbo sampler
-  work under the hood?", "what is the slider training objective?") and it draws on the **technical reference**
+- "How do I…" questions are answered from the user guides; ask about the internals ("how is the Turbo sampler
+  implemented?", "what does the DiT's RoPE do?") and it draws on the **technical reference**
   (the DiT, encoder, VAE, samplers, LoRA formats, quantisation, editing, upscaling and training maths).
 - Without the language model (models missing), Ask still finds and shows the most relevant documentation sections.
 

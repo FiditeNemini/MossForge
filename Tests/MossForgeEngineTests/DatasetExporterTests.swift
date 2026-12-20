@@ -128,4 +128,12 @@ import MossForgeCore
         let layout = GalleryDataset.item(image: png, meta: ["prompt": #"{"items":[]}"#], detail: .long)
         #expect(layout.caption.isEmpty && layout.nameHint == "moss-1")  // JSON prompts don't make file names
     }
+
+    @Test func characterStudioImagesUseTheirTrainingCaption() {
+        let png = URL(fileURLWithPath: "/out/moss-2.png")
+        var meta = GallerySidecar.adding(MossCaption(long: "L", medium: "M", short: "S"), to: ["prompt": "close-up of a redhead"])
+        meta["character"] = ["name": "Amelia", "trigger": "amelia woman", "caption": "close-up portrait, smiling"]
+        // The training caption wins over a VLM caption, which would name the hair colour again.
+        #expect(GalleryDataset.item(image: png, meta: meta, detail: .long).caption == "close-up portrait, smiling")
+    }
 }

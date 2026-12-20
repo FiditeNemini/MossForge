@@ -34,16 +34,17 @@ public enum MossEnhancerPrompt {
         """
 
     /// System prompt for a caption or a Layout draft.
-    public static func system(layout: Bool, canvas: Dimensions, prompts: MossPrompts = MossPrompts()) -> String {
-        prompts.enhancerSystem(layout: layout, canvas: canvas)
+    public static func system(layout: Bool, canvas: Dimensions, prompts: MossPrompts = MossPrompts(), character: Bool = false) -> String {
+        prompts.enhancerSystem(layout: layout, canvas: canvas, character: character)
     }
 
     /// The full chat transcript, ready for the tokenizer (special tokens recognised there).
     /// `retry` adds the previous answer and its validation error so the model can fix the draft.
     public static func chat(
-        prompt: String, layout: Bool, canvas: Dimensions, retry: (answer: String, error: String)? = nil, prompts: MossPrompts = MossPrompts()
+        prompt: String, layout: Bool, canvas: Dimensions, retry: (answer: String, error: String)? = nil, prompts: MossPrompts = MossPrompts(),
+        character: Bool = false
     ) -> String {
-        var s = "<|im_start|>system\n\(system(layout: layout, canvas: canvas, prompts: prompts))<|im_end|>\n"
+        var s = "<|im_start|>system\n\(system(layout: layout, canvas: canvas, prompts: prompts, character: character))<|im_end|>\n"
         s += "<|im_start|>user\n\(prompt)<|im_end|>\n"
         if let retry {
             s += "<|im_start|>assistant\n<think>\n\n</think>\n\n\(retry.answer)<|im_end|>\n"
