@@ -15,16 +15,34 @@ struct CharacterStudioDraft: Codable, Equatable {
     var variations = CharacterDatasetPlan.defaultVariations
     /// Pixel budget per image (each row's ratio is the shot's).
     var pixels = 1_048_576
-    /// A photo of the character: every row restages it through an edit LoRA (picture 1).
-    var referencePhoto: URL?
-    /// That LoRA's strength. Edit LoRAs copy their reference at 1.0 (a seated café photo stayed seated);
-    /// 0.7 restaged it as a full-body beach run with the same face and hair (2026-10-27). Optional so
-    /// drafts saved before it still decode.
+    /// Photos of the character, both optional: each row restages the one that suits its framing
+    /// (`CharacterReferencePhotos`) through an edit LoRA, as picture 1.
+    var facePhoto: URL?
+    var bodyPhoto: URL?
+    /// That LoRA's strength for every shot; nil = Auto, each shot's measured `defaultReferenceStrength`.
     var referenceStrength: Double?
-    static let defaultReferenceStrength = 0.7
-    var referenceStrengthValue: Double { referenceStrength ?? Self.defaultReferenceStrength }
+    func referenceStrength(for shot: CharacterShot) -> Double { referenceStrength ?? shot.defaultReferenceStrength }
+
+    /// Which defaults the form was saved with (nil = before Auto strength): `loadCharacter` upgrades old ones once,
+    /// so a 0.7 chosen later stays.
+    var defaultsVersion: Int? = 2
+
+    /// The face photo keeps the single photo's old key, so drafts saved before the body photo load into it.
+    private enum CodingKeys: String, CodingKey {
+        case name, trigger, description, seeds, variations, pixels
+        case facePhoto = "referencePhoto"
+        case bodyPhoto, referenceStrength, defaultsVersion
+    }
+
+    var references: CharacterReferencePhotos {
+        get { CharacterReferencePhotos(face: facePhoto, body: bodyPhoto) }
+        set { (facePhoto, bodyPhoto) = (newValue.face, newValue.body) }
+    }
 
     static let pixelChoices = [1_048_576, 1_572_864, 2_097_152]
+
+    /// Who the prompts name: the description, else the person in the photo.
+    var subject: String { CharacterDatasetPlan.subject(description: description, photos: references) }
 
     var collectionName: String {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -70,24 +88,24 @@ extension AppStore {
         return gallery.filter { collectionsByImage[$0]?.contains(name) == true }
     }
 
-    /// Describe from Photo: the VLM reads the reference photo for lasting traits (eye and hair colour, skin,
-    /// build — not clothes, setting or hairstyle) and writes the Description.
+    /// Describe from Photo: the VLM reads the face photo (else the body photo) for lasting traits (eye and hair
+    /// colour, skin, build — not clothes, setting or hairstyle) and writes the Description.
     func describeCharacterFromPhoto() {
-        guard let photo = character.referencePhoto, !characterDescribing, engine.capabilities.contains(.captioning) else { return }
+        guard let photo = character.references.describing, !characterDescribing, engine.capabilities.contains(.captioning) else { return }
         let (engine, queue, prompts) = (engine, inferenceQueue, settings.prompts.describingCharacter)
         characterDescribing = true
-        characterStatus = "Reading the reference photo…"
+        characterStatus = "Reading the \(photo.slot.title.lowercased())…"
         Task {
             do {
                 let c = try await queue.run {
-                    try await engine.caption(CaptionRequest(image: photo, detail: .short, prompts: prompts)) { p in
+                    try await engine.caption(CaptionRequest(image: photo.url, detail: .short, prompts: prompts)) { p in
                         Task { @MainActor in self.characterStatus = p.message }
                     }
                 }
                 var text = c.short.trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.hasSuffix(".") { text.removeLast() }
                 character.description = text
-                characterStatus = "Description written from the photo — check it, then Write Prompts."
+                characterStatus = "Description written from the \(photo.slot.title.lowercased()) — check it, then Write Prompts."
             } catch {
                 characterStatus = "Couldn't describe the photo: \(error)"
                 note(.error, "character", "describe: \(error)")
@@ -104,7 +122,7 @@ extension AppStore {
 
     private func planCharacterRows() {
         let jobs = CharacterDatasetPlan.jobs(
-            character: character.description, seeds: character.seeds, variations: character.variations,
+            character: character.subject, seeds: character.seeds, variations: character.variations,
             baseSeed: UInt64.random(in: 1...UInt64(UInt32.max)))
         characterRows = jobs.map { CharacterRow(job: $0) }
     }
@@ -165,7 +183,7 @@ extension AppStore {
                 return try await engine.enhancePrompt(request, progress: nil)
             }
             characterRows[i].prompt = CharacterDatasetPlan.finalPrompt(
-                enhanced: enhanced, shot: job.shot, angle: CharacterDatasetPlan.angles[job.variation], description: character.description)
+                enhanced: enhanced, shot: job.shot, angle: CharacterDatasetPlan.angles[job.variation], description: character.subject)
             characterRows[i].state = .ready
             characterProgress = Double(n + 1) / Double(todo.count)
         }
@@ -178,10 +196,13 @@ extension AppStore {
             try Task.checkCancellation()
             characterStatus = "Generating \(n + 1) of \(todo.count)…"
             characterRows[i].state = .generating
+            let reference = character.references.choice(for: characterRows[i].job.shot)
+            if reference == nil {
+                characterRows[i].prompt = CharacterDatasetPlan.promptWithoutPhoto(characterRows[i].prompt, description: character.description)
+            }
             let row = characterRows[i]
-            let reference = character.referencePhoto
             let request = try makeRequest(
-                for: characterDraft(for: row), prompt: reference == nil ? row.prompt : CharacterDatasetPlan.referencePrompt(row.prompt))
+                for: characterDraft(for: row, reference: reference), prompt: reference == nil ? row.prompt : CharacterDatasetPlan.referencePrompt(row.prompt))
             let total = Double(todo.count)
             let result = try await queue.run {
                 if Task.isCancelled { throw EngineError.cancelled }
@@ -192,15 +213,18 @@ extension AppStore {
             let url = try Self.save(result, request: request, in: output)
             var meta = GallerySidecar.read(for: url)
             meta = GallerySidecar.setting(GallerySidecar.collections(in: meta).union([name]), in: meta)
-            meta["character"] = [
+            var info: [String: Any] = [
                 "name": name, "trigger": character.trigger, "shot": row.job.shot.rawValue,
                 "caption": CharacterDatasetPlan.trainingCaption(prompt: row.prompt, description: character.description),
-            ] as [String: Any]
-            if reference != nil {
+            ]
+            if let reference {
+                info["reference"] = reference.slot.rawValue
+                info["reference_photo"] = reference.url.lastPathComponent
                 // The caption a dataset export uses stays the row's prompt; the edit instruction is kept beside it.
                 meta["edit_prompt"] = request.prompt
                 meta["prompt"] = row.prompt
             }
+            meta["character"] = info
             try? GallerySidecar.write(meta, for: url)
             characterRows[i].imageURL = url
             characterRows[i].state = .done
@@ -209,18 +233,18 @@ extension AppStore {
     }
 
     /// Generate's draft (model, Turbo, sampling, LoRAs) re-aimed at one dataset image: its prompt,
-    /// the shot's size and the row's fixed seed. No layout or masks; the reference photo, when set, is
+    /// the shot's size and the row's fixed seed. No layout or masks; the photo chosen for the shot, if any, is
     /// the only reference, with an edit LoRA that restages (Moss-Image-Edit layout preferred).
-    private func characterDraft(for row: CharacterRow) -> GenerateDraft {
+    private func characterDraft(for row: CharacterRow, reference: CharacterReferenceChoice?) -> GenerateDraft {
         var d = draft
         d.prompt = row.prompt
         d.useLayout = false
-        d.references = character.referencePhoto.map { [$0] } ?? []
+        d.references = reference.map { [$0.url] } ?? []
         d.editMask = nil
         d.editLayout = nil
-        if character.referencePhoto != nil, let lora = characterEditLoRA {
+        if reference != nil, let lora = characterEditLoRA {
             d.loras.removeAll { editInfo($0.url).isEdit }
-            d.loras.append(.init(url: lora, strength: character.referenceStrengthValue))
+            d.loras.append(.init(url: lora, strength: character.referenceStrength(for: row.job.shot)))
         }
         d.exactSize = row.job.shot.dimensions(pixels: character.pixels)
         d.seed = row.job.seed
@@ -230,7 +254,7 @@ extension AppStore {
 }
 
 extension AppStore {
-    /// The edit LoRA Character Studio's reference photo runs through: one that restages
+    /// The edit LoRA Character Studio's reference photos run through: one that restages
     /// (Moss-Image-Edit layout), else any edit LoRA.
     var characterEditLoRA: URL? {
         editLoRAs.first { editInfo($0).layout == .mossImageEdit } ?? editLoRAs.first
@@ -242,8 +266,13 @@ extension AppStore {
 
     static func loadCharacter() -> CharacterStudioDraft {
         guard let data = UserDefaults.standard.data(forKey: characterKey),
-            let decoded = try? JSONDecoder().decode(CharacterStudioDraft.self, from: data)
+            var decoded = try? JSONDecoder().decode(CharacterStudioDraft.self, from: data)
         else { return CharacterStudioDraft() }
+        if decoded.defaultsVersion == nil {
+            decoded.seeds = CharacterDatasetPlan.upgradingOldDefaults(decoded.seeds)
+            decoded.referenceStrength = CharacterDatasetPlan.upgradingOldDefault(strength: decoded.referenceStrength)
+            decoded.defaultsVersion = 2
+        }
         return decoded
     }
 

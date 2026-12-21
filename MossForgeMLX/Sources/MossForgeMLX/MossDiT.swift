@@ -312,9 +312,10 @@ public final class MossDiT {
             start: 0, count: x.dim(0), rope: (concatenated(cosParts, axis: 0), concatenated(sinParts, axis: 0)), skip: [])
         let mod0 = modulation(timestep: 0).0
         var out: [(k: MLXArray, v: MLXArray)] = []
+        // `v` is a slice of the block's q/k/v tensor; cached as it is, it would keep all three alive.
         for i in 0..<config.layers {
             var kv: (k: MLXArray, v: MLXArray)?
-            x = block(x, segments: [segment], mod: mod0, "layers.\(i)", capture: { kv = ($0, $1) })
+            x = block(x, segments: [segment], mod: mod0, "layers.\(i)", capture: { kv = ($0, contiguous($1)) })
             eval(x, kv!.k, kv!.v)
             out.append(kv!)
         }

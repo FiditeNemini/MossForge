@@ -235,13 +235,13 @@ extension HelpCorpus {
             **Character Studio** (sidebar) builds a character-LoRA dataset in one run. Give the character a name (also the
             gallery collection), a trigger word and a description of what never changes — eye and hair colour, skin, freckles,
             build, age — and nothing that does (clothes, setting, pose, expression; a description that says "sitting at a café"
-            puts every image in that café). With a reference photo, **Describe from Photo** has Qwen3.5 read it and write just
-            those lasting traits (it leaves out hair length and style too, which can change; ~30 s). The prompt writer keeps the
+            puts every image in that café). With a reference photo, **Describe from Photo** has Qwen3.5 read it (the face photo when
+            there are two) and write just those lasting traits (it leaves out hair length and style too, which can change; ~30 s). The prompt writer keeps the
             description word for word in every prompt and invents the clothes and setting from the row. Each **seed
             prompt** row is a framing — close-up, head & shoulders, waist up, knee up, full body, full-body action — plus a
             scenario; every row is enhanced into *N* prompts (**Variations per row**, 1–8), each asking for a different camera
             angle (front, three-quarter left/right, profile, low, high, candid, over the shoulder), then rendered with its own
-            32-bit seed. Close shots are 1:1, body shots 2:3, the action row 3:2, at the **Size** you pick (1–2 MP; full-body
+            32-bit seed. Close shots are 1:1, body and action shots 2:3, at the **Size** you pick (1–2 MP; full-body
             faces are small, so more pixels keep them sharper). Model, Turbo, sampling and style LoRAs come from Generate.
             **Write Prompts** lets you read and edit them first; **Build** (bottom right, ⌘↩) writes and renders in one go. The default 6 × 5 = 30
             images is a pool: character LoRAs train best on about 20–25 varied images (15 at the least), so cull the ones that
@@ -249,12 +249,48 @@ extension HelpCorpus {
             **Export Dataset…** (toolbar, beside **Open Gallery**) writes what's left as `name.png` + `name.txt` (`trigger, prompt`
             with the description taken out — e.g. `amelia woman, close-up portrait, smiling by a window` — so the trigger word
             learns the look instead of the words), ready for Train → LoRA type
-            *Character*. A **reference photo** (drop it next to the description) makes the character far more consistent:
-            every row restages that person through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
-            preferred because it restages; Edit-HQ keeps the photo's framing. **Strength** (default 0.7) is that LoRA's
-            weight: at 1.0 edit LoRAs copy the photo's pose (a seated café photo stayed seated); 0.7 turned it into a
-            full-body run on a beach with the same face and hair; much lower and the likeness fades. Captions stay the row prompts; the edit instruction is saved beside them as `edit_prompt`. Without a
-            photo, only the description keeps the character consistent.
+            *Character*.
+
+            **Reference photos** (Character Studio) keep the character looking like one person. There are two wells under the
+            description, both optional: a **Face photo** for the close-up, head & shoulders and waist-up shots, and a **Body photo**
+            for the knee-up, full-body and action shots, which need the build a close-up can't show. Each image uses one photo,
+            never a blend of the two; with only one set, every shot uses that one. Until an image is made its row says which photo
+            it will use, and its JSON sidecar records it afterwards (`character.reference`: `face` or `body`, and
+            `reference_photo`). The photo is restaged through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
+            preferred because it restages; Edit-HQ mostly returns the photo itself.
+
+            **Strength** is that LoRA's weight. **Auto** (the default) uses 1.0, and 0.9 for action shots, where 1.0 can leave a
+            ghost of the photo's arms. Below about 0.9 the face and hair become someone else's. At 1.0 the angle, clothes and scene
+            still follow the row's prompt when the photo is plain; a busy photo brings its background, clothes and pose along. Moving
+            the slider sets one strength for every shot; the **Auto** button beside it goes back. The full 30-step model was no
+            better overall in tests, so the 4-step Turbo is fine for a dataset.
+
+            **Leave the Description empty with a good photo.** The prompts then say "the person in picture 1" and the photo sets the
+            look (that wording is left out of the training captions). A Description competes with the photo: hair grew longer and
+            ages shifted in tests. Fill one in when a strong feature fades — vivid blue hair came out nearly black in some shots
+            without it — and check it is right, since a wrong eye colour wins over the photo. Captions stay the row prompts; the edit
+            instruction is saved beside them as `edit_prompt`. Without a photo, only the description keeps the character consistent.
+
+            ### Choosing reference photos for Character Studio
+
+            ![Example reference pair: a head-and-shoulders photo and a head-to-toe photo of the same person on plain grey](../assets/character-reference-example.jpg)
+
+            *A generated example, not a real person: the same person, clothes, light and plain background in both.*
+
+            Take both photos in one session, with the same soft, even light, a plain light grey or white background and natural colours.
+
+            - **Face photo:** head and shoulders, filling most of the frame. Camera at eye level, a slight telephoto (about 85 mm),
+              facing the camera, neutral expression, eyes sharp, hair off the face.
+            - **Body photo:** head to toe, with a little space above and below. Camera at chest height and well back (50–85 mm),
+              standing straight, arms slightly away from the body, plain fitted clothes.
+            - **Avoid:** busy backgrounds, tables, chairs and other people; sunglasses and hats; logos; hard shadows; wide-angle
+              close-ups; strong filters. Whatever is in the photo can turn up in the dataset: a café portrait put its table, glass and
+              jacket into almost every close shot, and a street behind a body photo replaced the beach the row asked for.
+            - **In the rows, name clothes and a place** ("running clothes, on a windy beach"). Rows that don't tend to repeat the
+              photo's outfit and pose, and action shots can then show extra arms: check hands before you export.
+            - **Only have a busy photo?** Crop it to the head and shoulders first. That removed the café, and the background no
+              longer mattered much.
+            - **Only have one photo?** Use a face photo for a dataset of close shots, or a head-to-toe one if the build matters.
 
             **Image menu**: right-click the Generate result (or a Character Studio image) for the same single-image menu —
             Share, Save a Copy, Copy, Edit in Layout, Use as Edit Reference, **Upscale…**, Caption, Show in Gallery, Reveal in
@@ -1605,7 +1641,9 @@ extension HelpCorpus {
             the mask each step, feathered pixel paste-back) bounds the edit LoRA. `EditMask.resampled/paint/inverted` are the
             helpers; the mask is resampled when the output size changes. Character Studio's reference photo is one more
             reference per row through `AppStore.characterEditLoRA` (Moss-Image-Edit layout first) with
-            `CharacterDatasetPlan.referencePrompt`.
+            `CharacterDatasetPlan.referencePrompt`. `CharacterReferencePhotos.choice(for:)` (Core, tested) picks it: the face or the
+            body photo by `CharacterShot.preferredReference`, else the only one set. The draft saves the face photo under the old
+            single photo's `referencePhoto` key, so earlier drafts load into the face slot.
 
             **Find region (edit grounding).** `MossEngine.findRegion(RegionRequest)`: `CaptionGrounding.target(fromInstruction:)`
             strips the edit verb → `ground(GroundingRequest)` (capability `.grounding`, `RegionGrounding`) → `CaptionGrounding.pick`

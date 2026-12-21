@@ -54,14 +54,14 @@ struct CharacterStudioView: View {
                             if store.characterDescribing { ProgressView().controlSize(.small) }
                             Button { store.describeCharacterFromPhoto() } label: { Label("Describe from Photo", systemImage: "eye") }
                                 .controlSize(.small)
-                                .disabled(store.character.referencePhoto == nil || store.characterDescribing || store.characterRunning
+                                .disabled(store.character.references.isEmpty || store.characterDescribing || store.characterRunning
                                     || !store.engine.capabilities.contains(.captioning))
-                                .help(store.character.referencePhoto == nil
-                                    ? "Add a reference photo first"
-                                    : "Qwen3.5 reads the photo and writes the lasting traits — not clothes, setting or hairstyle")
+                                .help(store.character.references.isEmpty
+                                    ? "Add a face or body photo first"
+                                    : "Qwen3.5 reads the face photo (the body photo if that is the only one) and writes the lasting traits — not clothes, setting or hairstyle")
                                 .tweakable("character.describe")
                         }
-                        referencePhoto.tweakable("character.reference")
+                        referencePhotos.tweakable("character.reference")
                     }
                     .textFieldStyle(.roundedBorder)
                 } label: { Label("Character", systemImage: "person.crop.square") }
@@ -113,7 +113,7 @@ struct CharacterStudioView: View {
                         }
                         .pickerStyle(.segmented)
                         .tweakable("character.output.size")
-                        Text("Close shots are 1:1, body shots 2:3, the action row 3:2. Full-body faces are small: 1.5–2 MP keeps "
+                        Text("Close shots are 1:1, body and action shots 2:3. Full-body faces are small: 1.5–2 MP keeps "
                             + "them sharper (slower). Model, Turbo, sampling and style LoRAs come from Generate.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -238,6 +238,11 @@ struct CharacterStudioView: View {
                     Text(r.job.shot.title).font(.caption.bold())
                     Text(CharacterDatasetPlan.angles[r.job.variation]).font(.caption).foregroundStyle(.secondary)
                     Spacer()
+                    if ![.done, .removed].contains(r.state), let reference = store.character.references.choice(for: r.job.shot) {
+                        Text(reference.slot.title).font(.caption2).foregroundStyle(.tertiary)
+                            .help("The reference photo this image will use")
+                            .tweakable("character.results.reference")
+                    }
                     Text("seed \(String(r.job.seed))").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                 }
                 if editable {
@@ -268,60 +273,95 @@ struct CharacterStudioView: View {
 extension CharacterStudioView {
     /// A photo of the character, restaged in every row by an edit LoRA — far less drift than the
     /// description alone. Drop it here or choose one.
-    @ViewBuilder var referencePhoto: some View {
-        HStack(alignment: .top, spacing: 10) {
+    private var referencePhotos: some View {
+        let photos = store.character.references
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Reference photos (optional)").font(.caption.weight(.semibold))
+            HStack(alignment: .top, spacing: 14) {
+                photoWell(.face, "Close-up, head & shoulders and waist-up shots").tweakable("character.reference.face")
+                photoWell(.body, "Knee-up, full-body and action shots").tweakable("character.reference.body")
+            }
+            .fixedSize(horizontal: false, vertical: true)  // both wells as tall as the taller one: Remove lines up
+            if photos.isEmpty {
+                Text("Without one, the description alone keeps the character consistent — expect some drift and keep the images that look most alike.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if let lora = store.characterEditLoRA {
+                Text((photos.face != nil && photos.body != nil
+                    ? "Each image restages the photo that suits its shot"
+                    : "With one photo, every image restages it")
+                    + " through \(lora.deletingPathExtension().lastPathComponent); captions stay the row prompts.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text("Strength").font(.caption).foregroundStyle(.secondary)
+                    Slider(value: Binding(get: { store.character.referenceStrength ?? 1 }, set: { store.character.referenceStrength = $0 }),
+                           in: 0.4...1, step: 0.05)
+                        .frame(width: 140)
+                        .help("Auto uses 1.0, and 0.9 for action shots. Lower it if the photo's background or clothes show up; below about 0.9 the likeness fades.")
+                        .tweakable("character.reference.strength")
+                    if let strength = store.character.referenceStrength {
+                        Text(String(format: "%.2f", strength)).font(.caption).monospacedDigit()
+                        Button("Auto") { store.character.referenceStrength = nil }
+                            .buttonStyle(.borderless).font(.caption)
+                            .help("Use the measured strength for each shot.")
+                            .tweakable("character.reference.strength.auto")
+                    } else {
+                        Text("Auto").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Label("Needs an edit LoRA in models/lora — chinoll/Moss-Image-Edit restages people best.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// One reference photo: a drop / click well, what it is for, and Remove when it is set.
+    private func photoWell(_ slot: CharacterReferenceSlot, _ shots: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.5))
-                if let url = store.character.referencePhoto, let image = NSImage(contentsOf: url) {
-                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: 80, height: 80)
+                if let url = store.character.references[slot], let image = NSImage(contentsOf: url) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: 80, height: 80, alignment: .top)  // a tall body photo keeps the head
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 } else {
                     RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(.secondary)
                     VStack(spacing: 2) {
-                        Image(systemName: "person.crop.square.badge.plus")
+                        Image(systemName: slot == .face ? "person.crop.square" : "figure.stand")
                         Text("Drop or\nclick").font(.caption2).multilineTextAlignment(.center)
                     }.foregroundStyle(.secondary)
                 }
             }
             .frame(width: 80, height: 80)
             .contentShape(Rectangle())
-            .onTapGesture { chooseReference() }
+            .onTapGesture { chooseReference(slot) }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }
-                store.character.referencePhoto = url
+                store.character.references[slot] = url
                 return true
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(slot.title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { chooseReference(slot) }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Reference photo (optional)").font(.caption.weight(.semibold))
-                if store.character.referencePhoto == nil {
-                    Text("Without one, the description alone keeps the character consistent — expect some drift and keep the images that look most alike.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else if let lora = store.characterEditLoRA {
-                    Text("Every image restages this person through \(lora.deletingPathExtension().lastPathComponent) (picture 1); captions stay the row prompts.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        Text("Strength").font(.caption).foregroundStyle(.secondary)
-                        Slider(value: Binding(get: { store.character.referenceStrengthValue }, set: { store.character.referenceStrength = $0 }),
-                               in: 0.4...1, step: 0.05)
-                            .frame(width: 140)
-                            .help("Lower lets each shot re-pose the person; 1.0 copies the photo's pose and framing.")
-                            .tweakable("character.reference.strength")
-                        Text(String(format: "%.2f", store.character.referenceStrengthValue)).font(.caption).monospacedDigit()
-                        Button("Remove") { store.character.referencePhoto = nil }.controlSize(.small)
-                    }
-                } else {
-                    Label("Needs an edit LoRA in models/lora — chinoll/Moss-Image-Edit restages people best.", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    Button("Remove") { store.character.referencePhoto = nil }.controlSize(.small)
+                Text(slot.title).font(.caption.weight(.medium))
+                Text(shots).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if store.character.references[slot] != nil {
+                    Button("Remove") { store.character.references[slot] = nil }.controlSize(.small).fixedSize()
+                        .tweakable("character.reference.\(slot.rawValue).remove")
                 }
             }
+            .frame(minHeight: 80, maxHeight: .infinity, alignment: .top)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func chooseReference() {
+    private func chooseReference(_ slot: CharacterReferenceSlot) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        if panel.runModal() == .OK, let url = panel.url { store.character.referencePhoto = url }
+        if panel.runModal() == .OK, let url = panel.url { store.character.references[slot] = url }
     }
 }
 

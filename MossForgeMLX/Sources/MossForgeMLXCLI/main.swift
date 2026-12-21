@@ -77,6 +77,8 @@ let usage = """
       [--sample "test prompt" ×≤3] [--sample-steps 20] [--sample-res 512]   test images at each checkpoint
     moss-mlx train-smoke      (synthetic LoRA fit: the loss must collapse)
     moss-mlx enhance --prompt "…" [--layout] [--size WxH] [--character] [--models ../models]   (--character: Character Studio rules)
+    moss-mlx character-bench <cells.json> --out dir [--models ../models]   (Character Studio's prompt path, many cells on
+                     one loaded model: strengths, crops, wording — see CharacterBench.swift)
     moss-mlx upscale <in.png> [--scale 2] [--method vosr|esrgan] [--esrgan-model file.safetensors] [--out out.png]
                      [--seed 42] [--tile 512] [--overlap 256] [--soften off|light|medium|strong]
                      [--color wavelet|adain|none] [--batch 4] [--models ../models]
@@ -102,6 +104,7 @@ let usage = """
     moss-mlx ground <image> --caption "two cats on a sofa" [--models ../models]   (every phrase's boxes)
     moss-mlx find-region <image> --instruction "remove the left cat" [--caption-of-image "…"] [--boxes-only]
                          [--mask-out mask.png]   (Edit → Find region: the mask an edit would redraw)
+    moss-mlx vae-memory <flux2-vae.safetensors>   (peak memory by image size, by block vs one graph)
     moss-mlx vae-roundtrip <flux2-vae.safetensors> <image.png> [--out out.png] [--dtype bf16]
     """
 
@@ -216,6 +219,11 @@ do {
         }
         FileHandle.standardError.write(Data(String(format: "\r\u{1B}[Kenhanced in %.1fs\n", Date().timeIntervalSince(start)).utf8))
         print(text)
+    case "character-bench":
+        guard let plan = positionals().first, let out = option("--out") else { print(usage); exit(2) }
+        try await CharacterBench.run(
+            plan: URL(fileURLWithPath: plan), out: URL(fileURLWithPath: out),
+            models: URL(fileURLWithPath: option("--models") ?? "../models"))
     case "train-smoke":
         let (first, last) = MossLoRATrainer.smoke()
         print(String(format: "loss %.5f → %.7f %@", first, last, last < first * 1e-3 ? "✓" : "✗"))
@@ -593,6 +601,10 @@ do {
         let report = try await CaptionParity.run(models: URL(fileURLWithPath: p[0]), fixtures: URL(fileURLWithPath: p[1]))
         report.lines.forEach { print($0) }
         exit(report.passed ? 0 : 1)
+    case "vae-memory":
+        let paths = positionals()
+        guard paths.count == 1 else { print(usage); exit(2) }
+        try VAEMemory.run(vae: URL(fileURLWithPath: paths[0]), sizes: [(512, 512), (1024, 1024), (1536, 1024)]) { print($0) }
     case "vae-roundtrip":
         let paths = positionals()
         guard paths.count == 2 else { print(usage); exit(2) }

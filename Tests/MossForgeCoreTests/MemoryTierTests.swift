@@ -39,3 +39,21 @@ import Testing
         #expect(MossMemoryTier.notice(physicalMemory: 128 * gib) == nil)
     }
 }
+
+/// MLX keeps freed buffers up to most of RAM unless told otherwise; a run of edits at mixed sizes filled a 192 GB Mac.
+@Suite struct MossCacheLimitTests {
+    static let gb: UInt64 = 1 << 30
+
+    @Test("the buffer cache is capped, tighter on small Macs", arguments: [(192, 4), (64, 4), (48, 2), (32, 2), (16, 1)] as [(UInt64, Int)])
+    func byMemory(memory: UInt64, limit: Int) {
+        #expect(MossMemoryTier.cacheLimit(physicalMemory: memory * Self.gb, override: nil) == limit << 30)
+    }
+
+    @Test("an override in GB is for measurements; nonsense is ignored")
+    func override() {
+        #expect(MossMemoryTier.cacheLimit(physicalMemory: 192 * Self.gb, override: "0.5") == 1 << 29)
+        for bad in ["", "lots", "-1", "nan", "inf"] {
+            #expect(MossMemoryTier.cacheLimit(physicalMemory: 192 * Self.gb, override: bad) == 4 << 30)
+        }
+    }
+}

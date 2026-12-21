@@ -38,18 +38,98 @@ public enum CharacterShot: String, Sendable, Codable, CaseIterable, Identifiable
         }
     }
 
-    /// Close shots square, body shots tall, the action row wide (`w:h`) — a mix of aspect buckets
-    /// also stops the LoRA tying the character to one canvas shape.
+    /// Close shots square, body shots tall (`w:h`). The action row is tall too: at 3:2 nearly every test image
+    /// lost the top of the head, whatever the prompt said; at 2:3 it stayed in frame (2026-12-21).
     public var ratio: String {
         switch self {
         case .closeUp, .headAndShoulders: "1:1"
-        case .halfBody, .kneeUp, .fullBody: "2:3"
-        case .fullBodyAction: "3:2"
+        case .halfBody, .kneeUp, .fullBody, .fullBodyAction: "2:3"
         }
     }
 
     public func dimensions(pixels: Int) -> Dimensions {
         MossDimensions.fit(pixels: pixels, ratio: ratio)
+    }
+}
+
+/// Which of the character's two optional reference photos an image is made from.
+public enum CharacterReferenceSlot: String, Sendable, Codable, CaseIterable, Identifiable {
+    case face
+    case body
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .face: "Face photo"
+        case .body: "Body photo"
+        }
+    }
+}
+
+extension CharacterShot {
+    /// The photo that shows what this framing needs: a close-up has the pixels for the face, a body photo
+    /// the build and proportions a close-up can't show.
+    public var preferredReference: CharacterReferenceSlot {
+        switch self {
+        case .closeUp, .headAndShoulders, .halfBody: .face
+        case .kneeUp, .fullBody, .fullBodyAction: .body
+        }
+    }
+
+    /// The edit LoRA's strength unless the user sets one, measured on three people (Moss-Image-Edit, 4-step Turbo,
+    /// 2026-12-21). Below about 0.9 the face and hair are someone else's; at 1.0 they hold, and angle, clothes and
+    /// scene still follow the prompt when the photo is plain. In motion 1.0 can leave a ghost of the photo's arms.
+    public var defaultReferenceStrength: Double { self == .fullBodyAction ? 0.9 : 1.0 }
+}
+
+/// The photo one image restages.
+public struct CharacterReferenceChoice: Sendable, Equatable {
+    public var slot: CharacterReferenceSlot
+    public var url: URL
+
+    public init(slot: CharacterReferenceSlot, url: URL) {
+        self.slot = slot
+        self.url = url
+    }
+}
+
+/// The character's reference photos, both optional. An image uses one of them, never a blend: the photo
+/// that suits its framing, or the only one there is.
+public struct CharacterReferencePhotos: Sendable, Equatable {
+    public var face: URL?
+    public var body: URL?
+
+    public init(face: URL? = nil, body: URL? = nil) {
+        self.face = face
+        self.body = body
+    }
+
+    public var isEmpty: Bool { face == nil && body == nil }
+
+    public subscript(slot: CharacterReferenceSlot) -> URL? {
+        get {
+            switch slot {
+            case .face: face
+            case .body: body
+            }
+        }
+        set {
+            switch slot {
+            case .face: face = newValue
+            case .body: body = newValue
+            }
+        }
+    }
+
+    public func choice(for shot: CharacterShot) -> CharacterReferenceChoice? { choice(preferring: shot.preferredReference) }
+
+    /// What Describe from Photo reads: the face photo shows eyes, skin and marks best.
+    public var describing: CharacterReferenceChoice? { choice(preferring: .face) }
+
+    private func choice(preferring slot: CharacterReferenceSlot) -> CharacterReferenceChoice? {
+        let order = [slot] + CharacterReferenceSlot.allCases.filter { $0 != slot }
+        return order.lazy.compactMap { s in self[s].map { CharacterReferenceChoice(slot: s, url: $0) } }.first
     }
 }
 
@@ -86,14 +166,36 @@ public enum CharacterDatasetPlan {
     public static let defaultVariations = 5
     public static let variationRange = 1...8
 
+    /// Rows that name clothes and a place of their own: "studio backdrop" repeated a studio reference photo, pose and
+    /// all, and an action row without clothes could keep the photo's arms beside the running ones (2026-12-21).
     public static let defaultSeeds: [CharacterSeed] = [
         CharacterSeed(shot: .closeUp, prompt: "neutral expression, soft window light, plain background"),
         CharacterSeed(shot: .headAndShoulders, prompt: "smiling, outdoors in a park, natural daylight"),
         CharacterSeed(shot: .halfBody, prompt: "casual clothes, sitting in a cosy café"),
         CharacterSeed(shot: .kneeUp, prompt: "smart outfit, walking down a city street at dusk"),
-        CharacterSeed(shot: .fullBody, prompt: "standing relaxed, whole outfit visible, studio backdrop, even light"),
-        CharacterSeed(shot: .fullBodyAction, prompt: "mid-stride, dynamic pose, on a windy beach"),
+        CharacterSeed(shot: .fullBody, prompt: "summer clothes, standing in a garden, soft daylight"),
+        CharacterSeed(shot: .fullBodyAction, prompt: "running clothes, mid-stride, dynamic pose, on a windy beach"),
     ]
+
+    /// A form saved before 2026-12-21 holds the old default rows; those exact ones become today's, edited rows stay.
+    public static func upgradingOldDefaults(_ seeds: [CharacterSeed]) -> [CharacterSeed] {
+        let old: [CharacterShot: String] = [
+            .fullBody: "standing relaxed, whole outfit visible, studio backdrop, even light",
+            .fullBodyAction: "mid-stride, dynamic pose, on a windy beach",
+        ]
+        return seeds.map { seed in
+            guard seed.prompt == old[seed.shot], let new = defaultSeeds.first(where: { $0.shot == seed.shot }) else { return seed }
+            var s = seed
+            s.prompt = new.prompt
+            return s
+        }
+    }
+
+    /// The old default strength (0.7) becomes Auto (nil); any other choice stays.
+    public static func upgradingOldDefault(strength: Double?) -> Double? {
+        guard let strength, abs(strength - 0.7) > 0.001 else { return nil }
+        return strength
+    }
 
     /// The camera angle each variation asks for, in order.
     public static let angles = [
@@ -143,7 +245,8 @@ public enum CharacterDatasetPlan {
         contradict physical traits — face, eye colour, hair colour, skin, freckles or marks, build, age; don't \
         name a hairstyle or hair length unless the request does. From the scene given, invent specific, ordinary \
         clothing, setting, light, pose and expression, varied and realistic. Keep the framing and the camera angle \
-        given. One person only, the whole head in frame, natural photographic realism, no visible text, logos or \
+        given. When the person is only "the person in picture 1", you can't see them: call them "the person" or \
+        "they", and never write a gender, age, hair, eyes, skin, freckles or build. One person only, the whole head in frame, natural photographic realism, no visible text, logos or \
         watermarks. Two to four sentences.
         """
 
@@ -181,7 +284,9 @@ public enum CharacterDatasetPlan {
     public static func finalPrompt(enhanced: String, shot: CharacterShot, angle: String? = nil, description: String = "") -> String {
         var text = enhanced.trimmingCharacters(in: .whitespacesAndNewlines)
         let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !who.isEmpty, descriptionRange(in: text, description: who) == nil {
+        if who == photoSubject { text = withoutInventedTraits(text) }
+        let named = descriptionRange(in: text, description: who) != nil || (who == photoSubject && photoSubjectRange(in: text) != nil)
+        if !who.isEmpty, !named {
             text = "\(shot.framing) of \(who), \(text)"
         } else if !text.lowercased().contains(shot.framing) {
             text = "\(shot.framing), \(text)"
@@ -206,12 +311,66 @@ public enum CharacterDatasetPlan {
             + "Keep their face, hairstyle, hair colour, skin, freckles and eye colour exactly the same."
     }
 
+    /// Who the prompts are about when there is a photo but no description. Left empty, the enhancer invents an
+    /// age, hair and eyes, and the edit LoRA follows those words over the photo.
+    static let photoSubject = "the person in picture 1"
+    /// Neither photo nor description: nothing makes the images the same person, but the prompt still has one.
+    static let anySubject = "a person"
+
+    /// "the person in picture 1", or the enhancer's rewording of it ("the woman from Picture 1").
+    static func photoSubjectRange(in text: String) -> Range<String.Index>? {
+        text.range(of: #"(\b(the|this|that)\s+)?(\bsame\s+)?\b[\w-]+\s+((shown|seen|pictured)\s+)?(in|from|of)\s+picture 1\b('s)?"#,
+                   options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// The character as the prompts name them: the description, else the person in the reference photo.
+    public static func subject(description: String, photos: CharacterReferencePhotos) -> String {
+        let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return who.isEmpty ? (photos.isEmpty ? anySubject : photoSubject) : who
+    }
+
+    /// A prompt about the person in the photo without looks the enhancer made up (it can't see the photo, and the
+    /// words beat the photo: a blue-haired character came out brown-haired). "a young woman with blue eyes," and
+    /// "with short brown hair, green eyes, and fair skin" go; a later sentence still naming a trait goes whole.
+    static func withoutInventedTraits(_ prompt: String) -> String {
+        let colour = "(brown|blonde?|black|red|auburn|gr[ae]y|white|silver|copper|chestnut|blue|green|hazel|dark|light|fair|golden|ginger|amber)"
+        let look = "(\\w+-)?(haired|eyed|skinned|hair|eyes|skin|freckles|freckled|complexion|beard|moustache|stubble|build)"
+        // Up to three describing words, then the feature: "short wavy brown hair", "a slim build".
+        let feature = "((a|an|the|her|his|their)\\s+)?([\\w-]+\\s+){0,4}\(look)"
+        let list = "\(feature)(,?\\s+and\\s+\(feature)|,\\s+\(feature))*"
+        let noun = "(woman|man|girl|boy|lady|gentleman)"
+        let age = "\\s+in\\s+(her|his|their)\\s+(early\\s+|mid-?\\s*|late\\s+)?(teens|twenties|thirties|forties|fifties|sixties|seventies)"
+        var text = prompt
+        for pattern in [
+            ",\\s+(a|an)\\s+([\\w-]+\\s+){0,3}\(noun)(\(age))?(\\s+with\\s+\(list))?(?=[,.])",
+            "\(age)\\b", "\\s+with\\s+\(list)\\b",
+        ] {
+            text = text.replacingOccurrences(of: pattern, with: "", options: [.regularExpression, .caseInsensitive])
+        }
+        let trait = "\\b(\(colour)(\\s+\\w+)?[\\s-]+(hair|haired|eyes|eyed|skin|skinned)|freckle\\w*|(her|his|their|the)\\s+(\\w+\\s+)?(skin|complexion)|texture of \\w+ skin)\\b"
+        let sentences = text.replacingOccurrences(of: ". ", with: ".\n").split(separator: "\n").map(String.init)
+        let kept = sentences.enumerated().filter { i, s in
+            i == 0 || s.range(of: trait, options: [.regularExpression, .caseInsensitive]) == nil
+        }
+        return kept.map(\.element).joined(separator: " ")
+    }
+
+    /// A prompt written for a photo that has since been removed: "the person in picture 1" becomes the
+    /// description, or "a person".
+    public static func promptWithoutPhoto(_ prompt: String, description: String) -> String {
+        guard let r = photoSubjectRange(in: prompt) else { return prompt }
+        let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return prompt.replacingCharacters(in: r, with: who.isEmpty ? "a person" : who)
+    }
+
     /// The caption to train on: the prompt with the character description taken out, so the trigger word
     /// (which the export prefixes) carries the look instead of the words — "close-up portrait of a woman with
     /// red hair, smiling" → "close-up portrait, smiling". Unchanged when the description isn't in it.
     public static func trainingCaption(prompt: String, description: String) -> String {
         let who = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !who.isEmpty, let r = descriptionRange(in: prompt, description: who) else { return prompt }
+        guard let r = descriptionRange(in: prompt, description: who) ?? photoSubjectRange(in: prompt)
+            ?? (who.isEmpty ? descriptionRange(in: prompt, description: anySubject) : nil)
+        else { return prompt }
         var before = String(prompt[..<r.lowerBound])
         for joiner in [" of ", " featuring ", " showing "] where before.lowercased().hasSuffix(joiner) {
             before = String(before.dropLast(joiner.count))

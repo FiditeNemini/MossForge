@@ -178,6 +178,7 @@ public final class MossPipeline: @unchecked Sendable {
         }
 
         inspect?("latent", x)
+        model.references = []  // several GB of cached reference; decoding needs the room
 
         // 3. Decode.
         progress?(GenerationProgress(step: plan.steps.count, totalSteps: plan.steps.count, message: "decoding"))
@@ -343,6 +344,7 @@ extension MossPipeline {
                 step: r + 1, totalSteps: steps, message: String(format: "code %.0f · %.2fs", codes[r], Date().timeIntervalSince(start))))
         }
         inspect?("latent", x0)
+        model.references = []  // several GB of cached reference; decoding needs the room
         progress?(GenerationProgress(step: steps, totalSteps: steps, message: "decoding"))
         if vae == nil { vae = try FluxVAE.load(url: paths.vae) }
         let image = vae!.decode(x0)
@@ -383,6 +385,9 @@ public actor MossBackend: EngineBackend {
         models: URL, options: MossPipeline.Options = .init(), turboLoRA: LoRASpec? = nil, overrides: MossModelLayout.Overrides = .init(),
         residency: MossResidencyPolicy? = nil
     ) {
+        // Process-wide, so every path is covered: generate, edit, enhance, caption, upscale. Training and the model
+        // tools set their own cap for the run and put this one back.
+        Memory.cacheLimit = MossMemoryTier.cacheLimit()
         let residency = residency ?? Self.residency(for: .auto)
         var options = options
         options.keepEncoderResident = options.keepEncoderResident || residency.keepEncoderResident

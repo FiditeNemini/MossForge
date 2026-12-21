@@ -185,7 +185,9 @@ public final class SafetensorsReader {
         }
         try handle.seek(toOffset: UInt64(dataStart + o.start))
         let count = o.end - o.start
-        guard let data = try handle.read(upToCount: count), data.count == count else {
+        // FileHandle autoreleases its buffer, and nothing drains the pool during a long async run: without this,
+        // every weight or LoRA read stays in memory.
+        guard let data = try autoreleasepool(invoking: { try handle.read(upToCount: count) }), data.count == count else {
             throw EngineError.backendFailure("safetensors: truncated tensor '\(name)'")
         }
         return data

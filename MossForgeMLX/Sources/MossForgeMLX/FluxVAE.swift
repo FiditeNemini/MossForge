@@ -100,7 +100,7 @@ public final class FluxVAE {
         var h = conv(x.asType(dtype), "encoder.conv_in")
         let levels = config.channelMultipliers.count
         for i in 0..<levels {
-            for b in 0..<config.resBlocks { h = resblock(h, "encoder.down.\(i).block.\(b)") }
+            for b in 0..<config.resBlocks { h = settled(resblock(h, "encoder.down.\(i).block.\(b)")) }
             if i != levels - 1 {
                 // Asymmetric (0,1,0,1) zero pad, then a stride-2 valid conv.
                 h = padded(h, widths: [[0, 0], [0, 1], [0, 1], [0, 0]])
@@ -122,18 +122,26 @@ public final class FluxVAE {
         h = attention(h, "decoder.mid.attn_1")
         h = resblock(h, "decoder.mid.block_2")
         for i in (0..<config.channelMultipliers.count).reversed() {
-            for b in 0...config.resBlocks { h = resblock(h, "decoder.up.\(i).block.\(b)") }
+            for b in 0...config.resBlocks { h = settled(resblock(h, "decoder.up.\(i).block.\(b)")) }
             if i != 0 {
                 h = repeated(repeated(h, count: 2, axis: 1), count: 2, axis: 2)  // nearest ×2
-                h = conv(h, "decoder.up.\(i).upsample.conv")
+                h = settled(conv(h, "decoder.up.\(i).upsample.conv"))
             }
-            // Large images: one command buffer per level, so none runs into the GPU watchdog.
-            if h.dim(1) * h.dim(2) > Self.chunkAbove { eval(h) }
         }
         return conv(silu(groupNorm(h, "decoder.norm_out")), "decoder.conv_out").asType(.float32)
     }
 
     // MARK: - Blocks
+
+    /// Large images: compute now, one command buffer per block. None runs into the GPU watchdog, and a block's
+    /// working memory is freed before the next starts (a whole full-size level at once took far more).
+    private func settled(_ h: MLXArray) -> MLXArray {
+        if Self.stagesBlocks, h.dim(1) * h.dim(2) > Self.chunkAbove { eval(h) }
+        return h
+    }
+
+    /// Off only for `moss-mlx vae-memory`, to compare against one lazy graph.
+    nonisolated(unsafe) static var stagesBlocks = true
 
     private func conv(_ x: MLXArray, _ p: String, stride: Int = 1, padding: Int = 1) -> MLXArray {
         conv2d(x, w["\(p).weight"]!, stride: .init(stride), padding: .init(padding)) + w["\(p).bias"]!

@@ -289,7 +289,9 @@ the source next to `references`, so the Edit-in-Layout pin (`MossPipeline.editPi
 the mask each step, feathered pixel paste-back) bounds the edit LoRA. `EditMask.resampled/paint/inverted` are the
 helpers; the mask is resampled when the output size changes. Character Studio's reference photo is one more
 reference per row through `AppStore.characterEditLoRA` (Moss-Image-Edit layout first) with
-`CharacterDatasetPlan.referencePrompt`.
+`CharacterDatasetPlan.referencePrompt`. `CharacterReferencePhotos.choice(for:)` (Core, tested) picks it: the face or the
+body photo by `CharacterShot.preferredReference`, else the only one set. The draft saves the face photo under the old
+single photo's `referencePhoto` key, so earlier drafts load into the face slot.
 
 **Find region (edit grounding).** `MossEngine.findRegion(RegionRequest)`: `CaptionGrounding.target(fromInstruction:)`
 strips the edit verb → `ground(GroundingRequest)` (capability `.grounding`, `RegionGrounding`) → `CaptionGrounding.pick`

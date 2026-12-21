@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import MLX
+import MossForgeEngine
 import UniformTypeIdentifiers
 
 /// PNG/JPEG ↔ `MLXArray` `[1,3,H,W]` F32 in [0,1] (sRGB, alpha dropped) — the VAE's pixel layout.
@@ -18,9 +19,7 @@ public enum PixelImage {
 
     /// Load an image, centre-cropped so both sides are multiples of `multiple` (16 = one DiT token).
     public static func load(_ url: URL, multiple: Int = 16) throws -> MLXArray {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
-        else { throw Failure.unreadable(url) }
+        guard let image = SourceImage.upright(url) else { throw Failure.unreadable(url) }
         let (w, h) = (image.width / multiple * multiple, image.height / multiple * multiple)
         guard w > 0, h > 0 else { throw Failure.unreadable(url) }
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
@@ -44,9 +43,7 @@ public enum PixelImage {
     /// Load an image scaled to cover `width`×`height` (high-quality interpolation) and centre-cropped to
     /// exactly that size — a training bucket.
     public static func load(_ url: URL, width w: Int, height h: Int) throws -> MLXArray {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(src, 0, nil), w > 0, h > 0
-        else { throw Failure.unreadable(url) }
+        guard w > 0, h > 0, let image = SourceImage.upright(url, covering: (w, h)) else { throw Failure.unreadable(url) }
         let scale = max(CGFloat(w) / CGFloat(image.width), CGFloat(h) / CGFloat(image.height))
         let (dw, dh) = (CGFloat(image.width) * scale, CGFloat(image.height) * scale)
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
@@ -65,15 +62,8 @@ public enum PixelImage {
         return hwc[0..., 0..., ..<3].transposed(2, 0, 1).expandedDimensions(axis: 0)
     }
 
-    /// Image size in pixels without decoding it.
-    public static func size(of url: URL) -> (width: Int, height: Int)? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        let o = props[kCGImagePropertyOrientation] as? Int ?? 1
-        return o >= 5 ? (h, w) : (w, h)
-    }
+    /// Image size in pixels, as viewed, without decoding it.
+    public static func size(of url: URL) -> (width: Int, height: Int)? { SourceImage.size(of: url) }
 
     /// Save `[1,3,H,W]` (or `[3,H,W]`) in [0,1] as a PNG.
     public static func save(_ pixels: MLXArray, to url: URL) throws {

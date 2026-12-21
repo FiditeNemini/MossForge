@@ -2,6 +2,27 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.23 — 2026-12-22
+
+- **Memory stays level while generating.** Freed memory kept for reuse is now capped (4 GB; 2 GB under 64 GB of memory,
+  1 GB under 32 GB), and files read for models and LoRAs are released at once. Batches — Character Studio builds above
+  all — could grow until macOS ran out of memory. The same seed gives the same image.
+- **Large images need less memory.** A 1536×1024 edit peaks at 38 GB instead of 50 GB: the reference takes half the room
+  and is released before the picture is decoded, and decoding works block by block.
+- **Character Studio: two reference photos.** An optional face photo for close-up to waist-up shots and an optional body
+  photo for knee-up, full-body and action shots; each image uses the one that suits it. With only one set, every shot
+  uses it. Describe from Photo reads the face photo first, and each image's sidecar records the photo it used.
+  With a photo and no Description, the prompts name "the person in picture 1" instead of inventing traits that
+  overrode the photo.
+- **Character Studio: reference strength is Auto.** Measured settings replace the old 0.7, which made images of someone
+  else: 1.0, and 0.9 for action shots. The slider still sets one strength for every shot. Action shots are now tall
+  (2:3), because a wide canvas cut the head off. The default
+  full-body and action rows name clothes and a place, so they no longer repeat the reference photo. A saved form
+  still on the old defaults moves to these once; anything you changed stays.
+- **Photos are read the right way up.** Portrait photos a camera stores sideways are turned before editing, Character
+  Studio and training use them, and very large ones are opened at the size needed instead of in full.
+- **Docs and Help: how to take reference photos**, with an example pair.
+
 ## 0.2.22
 
 - **Train**: two new built-in presets from measured runs — *Fast concept (512²)* (attention only, rank 16, LR 4e-4,
