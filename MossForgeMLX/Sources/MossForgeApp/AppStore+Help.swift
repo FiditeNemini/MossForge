@@ -49,6 +49,7 @@ extension AppStore: HelpHost {
                 ("Server", server.running ? "running" : "stopped"),
                 ("Idle unload", s.idleUnloadMinutes == 0 ? "never" : "\(s.idleUnloadMinutes) min"),
                 ("Memory", s.residencyMode.rawValue),
+                ("Merge Turbo at load", s.mergeTurbo ? "on" : "off"),
                 ("Saved profiles", "\(s.profiles.count)"),
             ],
             log: log, backendItems: await engine.diagnostics())

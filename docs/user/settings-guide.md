@@ -121,6 +121,19 @@ A LoRA starts at its **default strength**, and its strength control spans the **
 inspector (−2 to 2 unless changed). Widen it for LoRAs made for bigger weights, e.g. −10 to 10; ones made on the
 Train screen carry their recommended range. Type in the box beside the control to go past either end.
 
+## Merge the Turbo for faster images
+
+**Settings → Speed → Merge the Turbo into the model when it loads** (off by default) adds the Turbo LoRA to the model's
+weights once, in memory, instead of applying it at every step. On an M2 Ultra a 1024×1024 Turbo image took 11.0 s
+instead of 12.5 s.
+
+- It works with bf16, fp16 and int8 models. You don't need an fp32 model, and your model files aren't changed.
+- The same seed gives a slightly different image than with the setting off: the composition stays, but details and
+  lettering can change, for better or worse.
+- Your other LoRAs still work, but they are applied at every step, so the saving is a little smaller.
+- Loading takes a second or two longer, and switching between Turbo and no Turbo reloads the model.
+- Nothing changes for models with a built-in Turbo, or for lodestones' data-space Turbo.
+
 ## Memory and speed
 
 The DiT (about 10 GB in bf16, 5.4 GB in int8·convrot) and VAE stay loaded between images. **Settings → Memory**

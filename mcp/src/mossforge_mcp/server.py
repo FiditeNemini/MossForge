@@ -8,6 +8,7 @@ It forwards to the resident server (``moss-mlx serve``), which owns the models a
 
 Environment:
     MOSSFORGE_URL           server URL (default http://127.0.0.1:7860)
+    MOSSFORGE_TOKEN         the server's access token, when it runs on another Mac (its Server page)
     MOSSFORGE_OUTPUT_DIR    where PNGs are saved (default ~/Pictures/MossForge/mcp)
     MOSSFORGE_DEFAULT_SIZE  the long side when the caller gives no size (default 1024)
     MOSSFORGE_WAIT_SECONDS  how long one tool call waits before handing back a job id (default 45)
@@ -45,7 +46,9 @@ Reporter = Callable[[float, float | None, str | None], Awaitable[None]]
 
 
 def _client() -> MossForgeClient:
-    return MossForgeClient(os.environ.get("MOSSFORGE_URL", DEFAULT_URL))
+    return MossForgeClient(
+        os.environ.get("MOSSFORGE_URL", DEFAULT_URL), token=os.environ.get("MOSSFORGE_TOKEN")
+    )
 
 
 def _output_dir() -> Path:

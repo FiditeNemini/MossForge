@@ -7,7 +7,8 @@ import Network
 /// headless `moss-mlx serve`.
 ///
 /// Local-first: with network access off (`NetworkPolicy`, the default) it binds loopback
-/// only, invisible to the LAN; with access on it binds all interfaces.
+/// only, invisible to the LAN; with access on it binds all interfaces. `ServerAccess` decides
+/// which requests are answered: other devices need the access token, websites are refused.
 public final class MossHTTPServer: @unchecked Sendable {
     public let router: MossServerRouter
     /// Called (on the server's queue) for lifecycle events, job start/finish, and one line
@@ -27,8 +28,9 @@ public final class MossHTTPServer: @unchecked Sendable {
     public var isRunning: Bool { lock.withLock { listener != nil } }
 
     /// Start listening and wait until ready. `port` 0 picks a free one; returns the bound port.
+    /// `token` is what other devices must send; without one only this Mac is answered.
     @discardableResult
-    public func start(port: UInt16, policy: NetworkPolicy) async throws -> UInt16 {
+    public func start(port: UInt16, policy: NetworkPolicy, token: String? = nil) async throws -> UInt16 {
         guard !isRunning else { throw EngineError.invalidRequest("server already running") }
         let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
         let params = NWParameters.tcp
@@ -41,7 +43,8 @@ public final class MossHTTPServer: @unchecked Sendable {
             params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: nwPort)
             listener = try NWListener(using: params)
         }
-        listener.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
+        let access = ServerAccess(token: token)
+        listener.newConnectionHandler = { [weak self] conn in self?.accept(conn, access) }
         lock.withLock { self.listener = listener }
 
         let bound: UInt16 = try await withCheckedThrowingContinuation { cont in
@@ -78,41 +81,43 @@ public final class MossHTTPServer: @unchecked Sendable {
 
     // MARK: - Connections
 
-    private func accept(_ conn: NWConnection) {
+    private func accept(_ conn: NWConnection, _ access: ServerAccess) {
         conn.start(queue: queue)
-        receive(conn, buffer: Data())
+        receive(conn, access, buffer: Data())
     }
 
-    private func receive(_ conn: NWConnection, buffer: Data) {
+    private func receive(_ conn: NWConnection, _ access: ServerAccess, buffer: Data) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] data, _, isComplete, error in
             guard let self else { conn.cancel(); return }
             var buf = buffer
             if let data { buf.append(data) }
             switch HTTPRequestParser.parse(buf) {
             case .complete(let request):
-                self.respond(conn, to: request)
+                self.respond(conn, access, to: request)
             case .invalid:
                 self.send(.error(400, message: "malformed or oversized request"), on: conn)
             case .incomplete:
-                if error != nil || isComplete { conn.cancel() } else { self.receive(conn, buffer: buf) }
+                if error != nil || isComplete { conn.cancel() } else { self.receive(conn, access, buffer: buf) }
             }
         }
     }
 
-    private func respond(_ conn: NWConnection, to request: HTTPRequest) {
+    private func respond(_ conn: NWConnection, _ access: ServerAccess, to request: HTTPRequest) {
         let router = router
-        Task { [weak self] in
+        let refusal = access.refusal(for: request, fromThisMac: ServerAccess.isThisMac(conn.endpoint))
+        // Holds the server until the reply is sent: a restart may drop it while this job runs.
+        Task {
             let started = Date()
-            let response = await router.handle(request)
+            let response = if let refusal { refusal } else { await router.handle(request) }
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             // Status polling (MCP clients poll jobs every ~1.5 s) would drown the log; job
             // start/finish lines already come from the router.
             let polling = request.method == "GET" && response.status == 200
                 && (request.path.hasPrefix(MossServerRouter.jobPrefix) || request.path == "/v1/status")
             if !polling {
-                self?.onLog?("\(response.status) · \(request.method) \(request.path) · \(ms)ms")
+                self.onLog?("\(response.status) · \(request.method) \(request.path) · \(ms)ms")
             }
-            self?.send(response, on: conn)
+            self.send(response, on: conn)
         }
     }
 

@@ -27,11 +27,11 @@ final class ServerController {
     private var server: MossHTTPServer?
     /// Shared with the app's own generation (`AppStore.inferenceQueue`).
     private let queue: InferenceQueue
+    /// Kept across restarts, so a client polling a job still finds it after a setting changed.
+    private let jobs = GenerationJobStore()
     private var engine = MossEngine()
-    private var modelsDirectory = URL(fileURLWithPath: ".")
-    private var policy = NetworkPolicy()
-    private var port = 7860
-    private var idleUnloadMinutes = -1
+    /// What the server was last set up with (`nil` before the first `attach`).
+    private var setup: ServerSetup?
 
     init(queue: InferenceQueue) {
         self.queue = queue
@@ -40,17 +40,15 @@ final class ServerController {
     /// Point the server at the current engine + settings. Restarts if anything it serves
     /// with changed while running.
     func attach(engine: MossEngine, settings: AppSettings) {
-        let changed = engine.backendName != self.engine.backendName
-            || settings.modelsDirectory != modelsDirectory
-            || settings.networkPolicy != policy || settings.serverPort != port
+        let old = setup
+        let new = ServerSetup(
+            engine: engine.id, modelsDirectory: settings.modelsDirectory, policy: settings.networkPolicy, port: settings.serverPort,
+            token: settings.serverToken, idleUnloadMinutes: settings.idleUnloadMinutes)
         self.engine = engine
-        modelsDirectory = settings.modelsDirectory
-        policy = settings.networkPolicy
-        port = settings.serverPort
-        if changed || settings.idleUnloadMinutes != idleUnloadMinutes {
-            idleUnloadMinutes = settings.idleUnloadMinutes
+        setup = new
+        if old.map(new.needsIdleRelease(from:)) ?? true {
             // Covers in-app generation too: the queue is shared, so the clock is "no GPU job".
-            let minutes = idleUnloadMinutes
+            let minutes = new.idleUnloadMinutes
             let queue = queue
             Task {
                 await queue.setIdleRelease(after: minutes > 0 ? .seconds(minutes * 60) : nil) {
@@ -58,10 +56,10 @@ final class ServerController {
                 }
             }
         }
-        if running && changed { restart() }
+        if running, old.map(new.needsRestart(from:)) ?? true { restart() }
     }
 
-    var bindHost: String { policy.serverBindHost }
+    var bindHost: String { (setup?.policy ?? NetworkPolicy()).serverBindHost }
 
     func toggle() { running ? stop() : start() }
 
@@ -71,21 +69,20 @@ final class ServerController {
     }
 
     func start() {
-        guard server == nil else { return }
+        guard server == nil, let setup else { return }
         lastError = nil
-        guard let port = UInt16(exactly: port), port > 0 else {
-            lastError = "Invalid port \(self.port)."
+        guard let port = UInt16(exactly: setup.port), port > 0 else {
+            lastError = "Invalid port \(setup.port)."
             return
         }
         let server = MossHTTPServer(router: MossServerRouter(
-            engine: engine, modelsDirectory: modelsDirectory, queue: queue))
+            engine: engine, modelsDirectory: setup.modelsDirectory, queue: queue, jobs: jobs))
         server.onLog = { [weak self] line in Task { @MainActor in self?.append(line) } }
         self.server = server
         running = true
-        let policy = policy
         Task {
             do {
-                try await server.start(port: port, policy: policy)
+                try await server.start(port: port, policy: setup.policy, token: setup.token)
             } catch {
                 lastError = "Failed to start: \(error.localizedDescription)"
                 append("start failed — \(error.localizedDescription)")

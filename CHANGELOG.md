@@ -2,6 +2,18 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.24 — 2026-12-24
+
+- **Faster Turbo images (optional).** Settings → Speed can merge the Turbo LoRA into the model as it loads: about 12% less
+  time per 1024×1024 image. Off by default, because the same seed gives slightly different details.
+- **One GPU job at a time, always.** A prompt enhanced through the server or MCP could run beside a generation, sharing
+  its models. The engine itself now takes jobs in turn, and never unloads models under a running one.
+- **Changed memory or model settings reach a running server.** It kept using the old engine, and idle unload then never
+  freed the new one's models.
+- **A cancelled job leaves the queue at once** instead of starting when its turn came.
+- **The server is stricter about who may use it.** With network access on, other devices need the access token on the
+  Server page. **Clients on other devices stop working until they send it.** This Mac needs none, but websites are refused.
+
 ## 0.2.23 — 2026-12-22
 
 - **Memory stays level while generating.** Freed memory kept for reuse is now capped (4 GB; 2 GB under 64 GB of memory,

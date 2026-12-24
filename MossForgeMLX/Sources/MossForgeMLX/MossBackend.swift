@@ -14,6 +14,10 @@ public struct MossModelPaths: Sendable, Equatable {
     /// modulation-bias overrides, and `latent_mix.Q` + `step_codes`.
     public var turbo: TurboAssets?
 
+    /// A flow Turbo LoRA merged into the DiT as it loads (`Options.mergeTurbo`). Part of what makes a resident
+    /// pipeline the right one, so changing it reloads the DiT.
+    public var mergedLoRA: LoRASpec?
+
     /// `lora` / `timeEmbedding` are `nil` when the Turbo is fused into the DiT (built in).
     public struct TurboAssets: Sendable, Equatable {
         public var lora: URL?
@@ -73,6 +77,9 @@ public final class MossPipeline: @unchecked Sendable {
         /// Turbo: apply lodestones' F32 step-embedder + modulation-bias overrides (on by default; the
         /// switch exists for A/B against the README's "LoRA only" route).
         public var turboOverrides = true
+        /// Merge a flow Turbo LoRA into the DiT at load instead of running it beside the weights at every step
+        /// (Settings → Speed). See `TurboMerge`.
+        public var mergeTurbo = false
         public init() {}
     }
 
@@ -193,7 +200,7 @@ extension MossPipeline {
     /// The DiT with exactly the wanted LoRAs attached (turbo adapter first, then the request's).
     func preparedDiT(loras: [LoRASpec]) throws -> MossDiT {
         if dit == nil {
-            dit = try MossDiT.load(url: paths.dit, dtype: options.ditDType)
+            dit = try MossDiT.load(url: paths.dit, dtype: options.ditDType, merging: paths.mergedLoRA)
             attached = []
             if let te = paths.turbo?.timeEmbedding, options.turboOverrides {
                 try dit!.overrideParameters(MLX.loadArrays(url: te))
@@ -239,7 +246,8 @@ extension MossPipeline {
     /// The request's edit layout: explicit, else told by its (non-zero) LoRAs' metadata.
     func editLayout(_ request: GenerationRequest) -> MossEditLayout {
         guard !request.references.isEmpty else { return .mossForge }
-        let infos = request.loras.filter { $0.strength != 0 }.map { MossEditLoRAInfo(url: $0.url) }
+        let loras = (paths.mergedLoRA.map { [$0] } ?? []) + request.loras
+        let infos = loras.filter { $0.strength != 0 }.map { MossEditLoRAInfo(url: $0.url) }
         return MossEditLayout.resolve(explicit: request.editLayout, loras: infos)
     }
 
@@ -598,9 +606,7 @@ public actor MossBackend: EngineBackend {
     private func route(_ request: GenerationRequest) throws -> (MossPipeline, GenerationRequest) {
         var request = request
         let variant: MossVariant = request.variant == .turbo ? .sft : request.variant
-        if request.variant == .turbo, request.distill == nil {
-            request.loras.insert(try turboVariantLoRA(), at: 0)
-        }
+        var flowTurbo = request.variant == .turbo && request.distill == nil ? try turboVariantLoRA() : nil
         var paths = try MossModelPaths.resolve(models: models, variant: variant, overrides: overrides, dit: request.model)
         if let d = request.distill {
             switch d.route {
@@ -611,8 +617,14 @@ public actor MossBackend: EngineBackend {
                 }
                 paths.turbo = .init(lora: d.lora?.url, loraStrength: Float(d.lora?.strength ?? 1), timeEmbedding: d.timeEmbedding, dataSpace: ds)
             case .flow:
-                if let lora = d.lora { request.loras.insert(lora, at: 0) }
+                if let lora = d.lora { flowTurbo = lora }
             }
+        }
+        if let flowTurbo {
+            let placed = TurboMerge.place(
+                flowTurbo, merging: options.mergeTurbo, working: options.ditDType == .bfloat16 ? .bfloat16 : .float16)
+            paths.mergedLoRA = placed.merged
+            request.loras.insert(contentsOf: placed.runtime, at: 0)
         }
         if request.editRunsOnFlow, let turbo = paths.turbo {
             // Edit references don't survive the data-space loop: its LoRA alone on flow Euler (Edit-HQ's

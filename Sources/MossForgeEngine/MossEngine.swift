@@ -3,27 +3,36 @@ import MossForgeCore
 
 /// The single object the app, CLI and server talk to. Swapping the stub for the MLX backend is
 /// one line at construction: `MossEngine(backend: MossBackend(...))` (MossForgeMLX package).
+///
+/// It runs **one GPU job at a time**, whoever calls: a job that arrives while another runs waits its turn, and so
+/// does `releaseResidentModels`, so models are never dropped under a running job. (The backend is an actor, but an
+/// actor lets the next call in whenever a job suspends.) Front-ends still queue through their own `InferenceQueue`,
+/// which adds queue depth and idle unload; always take that one first, never from inside a job.
 public struct MossEngine: Sendable {
     public let backend: any EngineBackend
+    private let gpu = InferenceQueue()
 
     public init(backend: any EngineBackend = StubBackend()) {
         self.backend = backend
     }
+
+    /// Which engine this is: copies share it, a newly made engine has its own.
+    public var id: ObjectIdentifier { ObjectIdentifier(gpu) }
 
     public var capabilities: EngineCapabilities { backend.capabilities }
     public var backendName: String { backend.name }
 
     public func generate(_ request: GenerationRequest, progress: ProgressHandler? = nil) async throws -> GenerationResult {
         try request.validate()
-        return try await backend.generate(request, progress: progress)
+        return try await gpu.run { try await backend.generate(request, progress: progress) }
     }
 
     public func enhancePrompt(_ request: PromptEnhanceRequest, progress: ProgressHandler? = nil) async throws -> String {
-        try await backend.enhancePrompt(request, progress: progress)
+        try await gpu.run { try await backend.enhancePrompt(request, progress: progress) }
     }
 
     public func upscale(_ request: UpscaleRequest, progress: ProgressHandler? = nil) async throws -> UpscaleResult {
-        try await backend.upscale(request, progress: progress)
+        try await gpu.run { try await backend.upscale(request, progress: progress) }
     }
 
     /// A control map for a ControlNet-style LoRA (see `MossControlKind`). Canny is built here with no
@@ -31,24 +40,24 @@ public struct MossEngine: Sendable {
     public func controlMap(_ request: ControlMapRequest, progress: ProgressHandler? = nil) async throws -> ControlMapResult {
         if request.kind.runsOnBackend {
             try ControlMapper.checkModel(request)
-            return try await backend.controlMap(request, progress: progress)
+            return try await gpu.run { try await backend.controlMap(request, progress: progress) }
         }
         return try await Task.detached(priority: .userInitiated) { try ControlMapper.make(request) }.value
     }
 
     public func caption(_ request: CaptionRequest, progress: ProgressHandler? = nil) async throws -> MossCaption {
-        try await backend.caption(request, progress: progress)
+        try await gpu.run { try await backend.caption(request, progress: progress) }
     }
 
     public func ground(_ request: GroundingRequest, progress: ProgressHandler? = nil) async throws -> GroundingResult {
         guard capabilities.contains(.grounding) else { throw EngineError.notImplemented(capability: "region grounding") }
         guard !CaptionGrounding.words(request.caption).isEmpty else { throw EngineError.invalidRequest("nothing to find: the caption is empty") }
-        return try await backend.ground(request, progress: progress)
+        return try await gpu.run { try await backend.ground(request, progress: progress) }
     }
 
     public func segment(_ request: SegmentationRequest, progress: ProgressHandler? = nil) async throws -> SegmentationResult {
         guard capabilities.contains(.segmentation) else { throw EngineError.notImplemented(capability: "segmentation") }
-        return try await backend.segment(request, progress: progress)
+        return try await gpu.run { try await backend.segment(request, progress: progress) }
     }
 
     /// Edit → Find region: instruction → target phrase (edit verb stripped) → grounding → the matching
@@ -83,7 +92,7 @@ public struct MossEngine: Sendable {
     public func trainLoRA(_ request: TrainingRequest, samples: [TrainingSample], progress: ProgressHandler? = nil) async throws -> TrainingResult {
         guard capabilities.contains(.loRATraining) else { throw EngineError.notImplemented(capability: "LoRA training") }
         try request.validate(sampleCount: samples.count)
-        return try await backend.trainLoRA(request, samples: samples, progress: progress)
+        return try await gpu.run { try await backend.trainLoRA(request, samples: samples, progress: progress) }
     }
 
     /// Run a convert / fuse / merge, then give the output its sidecar (family, built-in Turbo recipe)
@@ -91,7 +100,7 @@ public struct MossEngine: Sendable {
     public func runModelTool(_ request: ModelToolRequest, progress: ProgressHandler? = nil) async throws -> ModelToolResult {
         guard capabilities.contains(.modelTooling) else { throw EngineError.notImplemented(capability: "model tooling") }
         try request.validate()
-        let result = try await backend.runModelTool(request, progress: progress)
+        let result = try await gpu.run { try await backend.runModelTool(request, progress: progress) }
         let source = ModelSidecar.load(for: request.input, isLoRA: false)
         let (sidecar, copies) = ModelToolRequest.outputSidecar(
             source: source, operation: request.operation, precision: request.precision,
@@ -107,7 +116,7 @@ public struct MossEngine: Sendable {
     public func chat(_ request: ChatRequest, progress: ProgressHandler? = nil, onText: TextStreamHandler? = nil) async throws -> String {
         guard capabilities.contains(.chat) else { throw EngineError.notImplemented(capability: "chat (no language model loaded)") }
         guard request.messages.last?.role == .user else { throw EngineError.invalidRequest("a chat must end with a user message") }
-        return try await backend.chat(request, progress: progress, onText: onText)
+        return try await gpu.run { try await backend.chat(request, progress: progress, onText: onText) }
     }
 
     public func diagnostics() async -> [DiagnosticSection.Item] {
@@ -118,8 +127,10 @@ public struct MossEngine: Sendable {
         try await backend.inspectModel(url)
     }
 
+    /// Waits for the running job. Always happens, even when the calling task is cancelled.
     public func releaseResidentModels() async {
-        await backend.releaseResidentModels()
+        let (gpu, backend) = (gpu, backend)
+        await Task { _ = try? await gpu.run { await backend.releaseResidentModels() } }.value
     }
 
     /// Progress as an `AsyncStream` for SwiftUI; the result arrives via `onResult`.

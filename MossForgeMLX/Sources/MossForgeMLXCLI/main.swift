@@ -51,6 +51,7 @@ let usage = """
                       blocks: "21-41" (only those) or "0-20=0,21-41=0.5,other=0"
                       --variant turbo: lodestones 8-step data-space DMD (cfg 1; --steps 1…8)
                       [--turbo-lora file@strength] [--no-turbo-overrides]
+                      [--merge-turbo]  merge a flow Turbo LoRA into the model as it loads (faster steps)
                       [--reference source.png …]  for edit LoRAs (≤ 4)
                       [--edit-layout auto|aiToolkit|aiToolkitNoCache|mossImageEdit|mossForge]
                       [--edit original.png --edit-box y0,x0,y1,x1 …]  redraw only those boxes (same seed = closest)
@@ -86,7 +87,7 @@ let usage = """
                      [--character]   (Character Studio → Describe from Photo: lasting traits only)
     moss-mlx ask "<question>" [--models dir]   Help → Ask: answer from the bundled docs with Qwen3.5
                      [--models ../models]
-    moss-mlx serve [--models ../models] [--port 7860] [--lan] [--keep-encoder] [--residency auto|keepLoaded|saveMemory] [--idle-unload minutes(10; 0 = never)]
+    moss-mlx serve [--models ../models] [--port 7860] [--lan [--token secret]] [--keep-encoder] [--residency auto|keepLoaded|saveMemory] [--merge-turbo] [--idle-unload minutes(10; 0 = never)]
     moss-mlx smoke
     moss-mlx load <file.safetensors> [--prefix model.language_model.]
     moss-mlx load-parity <reference.safetensors> <candidate.safetensors> [--prefix p] [--match s] [--min-cosine 0.98]
@@ -192,6 +193,7 @@ do {
         if option("--encoder-dtype") == "f32" { options.encoderDType = .float32 }
         if option("--dit-dtype") == "bf16" { options.ditDType = .bfloat16 }
         if args.contains("--no-turbo-overrides") { options.turboOverrides = false }
+        options.mergeTurbo = args.contains("--merge-turbo")
         let models = URL(fileURLWithPath: option("--models") ?? "../models")
         let turboLoRA = option("--turbo-lora").map(loraSpec)
         let engine = MossEngine(backend: MossBackend(models: models, options: options, turboLoRA: turboLoRA))  // the one-line injection
@@ -481,6 +483,7 @@ do {
         let models = URL(fileURLWithPath: option("--models") ?? "../models")
         var serveOptions = MossPipeline.Options()
         serveOptions.keepEncoderResident = args.contains("--keep-encoder")  // +16 GB, skips the per-request encoder load
+        serveOptions.mergeTurbo = args.contains("--merge-turbo")
         guard let mode = MossResidencyMode(rawValue: option("--residency") ?? "auto") else { print(usage); exit(2) }
         let residency = MossBackend.residency(for: mode)
         let engine = MossEngine(backend: MossBackend(models: models, options: serveOptions, residency: residency))  // the one-line injection
@@ -494,7 +497,13 @@ do {
                 print("idle \(idle.formatted()) min — models unloaded (reload on next request)")
             }
         }
-        let bound = try await server.start(port: port, policy: NetworkPolicy(egressAllowed: args.contains("--lan")))
+        // Other devices need a token: --token, MOSSFORGE_TOKEN (which `ps` doesn't show), else a new one each start.
+        let given = option("--token") ?? ProcessInfo.processInfo.environment["MOSSFORGE_TOKEN"] ?? ""
+        let token = given.isEmpty ? ServerAccess.newToken() : given
+        let bound = try await server.start(port: port, policy: NetworkPolicy(egressAllowed: args.contains("--lan")), token: token)
+        if args.contains("--lan") {
+            print("other devices must send: Authorization: Bearer \(given.isEmpty ? token : "<your token>")")
+        }
         print("residency \(mode.rawValue): \(residency.summary)")
         print("moss-mlx serve · models \(models.path) · http://\(NetworkPolicy(egressAllowed: args.contains("--lan")).serverBindHost):\(bound)")
         while true { try await Task.sleep(for: .seconds(3600)) }

@@ -119,8 +119,11 @@ public enum MossModelTools {
     }
 
     /// `W[target][rows] += scale·strength·(up @ down)` (and `.diff` / `.diff_b` added), fp32 — the
-    /// same plan `MossDiT.attachLoRA` applies unmerged at inference.
-    static func fuseLoRA(_ spec: LoRASpec, into w: inout [String: MLXArray], config: MossDiTConfig) throws {
+    /// same plan `MossDiT.attachLoRA` applies unmerged at inference. `storing` picks the dtype each touched tensor is
+    /// kept in (fp32 for the model tools, which encode later).
+    static func fuseLoRA(
+        _ spec: LoRASpec, into w: inout [String: MLXArray], config: MossDiTConfig, storing: (String) -> DType = { _ in .float32 }
+    ) throws {
         let plan = try MossLoRAKeyMap.plan(url: spec.url, config: config, targetShapes: w.mapValues(\.shape))
         guard plan.unmapped.isEmpty else { throw EngineError.unmappedKeys(Array(plan.unmapped.prefix(8))) }
         let source = try TensorSource(url: spec.url)
@@ -145,7 +148,7 @@ public enum MossModelTools {
                 delta = matmul(try read(part.up), try read(part.down)) * matmul(try read(part.up2), try read(part.down2))
                     * (part.scale * strength)
             }
-            let updated = adding(delta, to: current, rows: part.rows)
+            let updated = adding(delta, to: current, rows: part.rows).asType(storing(part.target))
             w[part.target] = updated
             touched.append(updated)
             if touched.count >= 16 { eval(touched); touched.removeAll(keepingCapacity: true) }

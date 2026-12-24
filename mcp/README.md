@@ -9,7 +9,7 @@ and this forwards tool calls to it over loopback HTTP.
    cd MossForgeMLX && swift run -c release moss-mlx serve --models ../models   # :7860, loopback
    ```
    (`--keep-encoder` keeps the 16 GB Qwen3.5 encoder resident between requests; `--lan` exposes it on the
-   network; `--idle-unload N` frees models after N idle minutes, default 10.)
+   network, where other devices need its access token (`MOSSFORGE_TOKEN` below); `--idle-unload N` frees models after N idle minutes, default 10.)
 2. Point your MCP client at the bridge:
    ```json
    { "mcpServers": { "mossforge": {
@@ -53,6 +53,7 @@ ranges (unlisted blocks stay 1). Kijai's SFT banding fix = his SFT LoRA at `-0.5
 | Env var | Default |
 |---|---|
 | `MOSSFORGE_URL` | `http://127.0.0.1:7860` |
+| `MOSSFORGE_TOKEN` | — (the server's access token; needed only when it runs on another Mac) |
 | `MOSSFORGE_OUTPUT_DIR` | `~/Pictures/MossForge/mcp` |
 | `MOSSFORGE_DEFAULT_SIZE` | `1024` (the long side) |
 | `MOSSFORGE_WAIT_SECONDS` | `45` (per tool call) |

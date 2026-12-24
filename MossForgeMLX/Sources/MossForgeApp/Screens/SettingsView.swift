@@ -63,7 +63,7 @@ struct SettingsView: View {
             Section("Network & server") {
                 Toggle("Allow network access (server reachable on the LAN)", isOn: $store.settings.egressEnabled)
                     .tweakable("settings.network")
-                Stepper("Server port \(store.settings.serverPort)", value: $store.settings.serverPort, in: 1024...65535)
+                Stepper("Server port " + String(store.settings.serverPort), value: $store.settings.serverPort, in: 1024...65535)
                     .tweakable("settings.port")
                 Stepper(
                     store.settings.idleUnloadMinutes == 0 ? "Never unload idle models" : "Unload models after \(store.settings.idleUnloadMinutes) idle min",
@@ -89,6 +89,16 @@ struct SettingsView: View {
                             .tweakable("settings.memory.notice")
                     }
                 }
+            }
+            Section {
+                Toggle("Merge the Turbo into the model when it loads", isOn: $store.settings.mergeTurbo)
+                    .tweakable("settings.speed.mergeTurbo")
+                Text("Turbo images take about 12% less time. The same seed gives a slightly different image than with this off: details and lettering can change. Works with bf16 and int8 models; your model files aren't changed. Models with a built-in Turbo and the data-space Turbo are unaffected. Switching between Turbo and no Turbo reloads the model.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .tweakable("settings.speed.note")
+            } header: {
+                Text("Speed")
             }
             Section {
                 Toggle("Enable diagnostics", isOn: $store.settings.diagnosticsEnabled)

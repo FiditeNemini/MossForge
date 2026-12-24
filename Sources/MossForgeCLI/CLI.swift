@@ -66,7 +66,9 @@ struct MossForgeCLI {
                 let server = MossHTTPServer(router: MossServerRouter(engine: engine, modelsDirectory: models))
                 setvbuf(stdout, nil, _IOLBF, 0)
                 server.onLog = { print($0) }
-                try await server.start(port: port, policy: NetworkPolicy(egressAllowed: args.contains("--lan")))
+                try await server.start(
+                    port: port, policy: NetworkPolicy(egressAllowed: args.contains("--lan")),
+                    token: value(of: "--token", in: args) ?? ProcessInfo.processInfo.environment["MOSSFORGE_TOKEN"])
                 while true { try await Task.sleep(for: .seconds(3600)) }
             case "help-search":
                 for c in HelpRetriever(chunks: HelpCorpus.chunks).search(args.joined(separator: " ")) {

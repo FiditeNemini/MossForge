@@ -156,9 +156,10 @@ public struct MossServerRouter: Sendable {
             let prompt = obj["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespaces).isEmpty
         else { return .error(400, message: "body must be a JSON object with a 'prompt'") }
         let canvas = Dimensions(width: obj["width"] as? Int ?? 1024, height: obj["height"] as? Int ?? 1024)
+        let request = PromptEnhanceRequest(prompt: prompt, layout: obj["layout"] as? Bool ?? false, canvas: canvas)
+        let engine = engine
         do {
-            let text = try await engine.enhancePrompt(
-                PromptEnhanceRequest(prompt: prompt, layout: obj["layout"] as? Bool ?? false, canvas: canvas), progress: nil)
+            let text = try await queue.run { try await engine.enhancePrompt(request, progress: nil) }
             return .json(["prompt": text])
         } catch EngineError.notImplemented(let what) {
             return .error(501, message: "\(what) is not available on the \(engine.backendName) backend")

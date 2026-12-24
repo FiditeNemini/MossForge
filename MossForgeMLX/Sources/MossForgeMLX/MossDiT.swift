@@ -85,14 +85,17 @@ public final class MossDiT {
         self.dtype = dtype
         var prepared: [String: MLXArray] = [:]
         for (key, value) in weights {
-            let f32 = key.hasPrefix("time_embedding") || key.hasSuffix("modulation.weight")
-                || key.hasSuffix("modulation.bias") || key.contains("norm") || key.hasSuffix(".bias")
-                || key.hasPrefix("rope.")
-            prepared[key] = value.asType(f32 ? .float32 : dtype)
+            prepared[key] = value.asType(Self.keepsFP32(key) ? .float32 : dtype)
         }
         w = prepared
         fused = FusedOps(dtype: dtype, ffnDim: config.ffnDim)
         fused32 = FusedOps(dtype: .float32, ffnDim: config.ffnDim)
+    }
+
+    /// Parameters that stay F32 whatever the working dtype (small, and their maths is F32).
+    static func keepsFP32(_ key: String) -> Bool {
+        key.hasPrefix("time_embedding") || key.hasSuffix("modulation.weight") || key.hasSuffix("modulation.bias")
+            || key.contains("norm") || key.hasSuffix(".bias") || key.hasPrefix("rope.")
     }
 
     /// Attach a LoRA: low-rank parts **unmerged** (`y = Wx + s·up(down(x))` in F32, so deltas below
@@ -159,12 +162,20 @@ public final class MossDiT {
         referenceKV = nil
     }
 
-    public static func load(url: URL, dtype: DType = .float16) throws -> MossDiT {
+    /// `merging`: a LoRA added into the weights for good (F32 maths, then the working dtype), so its blocks skip the
+    /// per-step LoRA pass. `detachLoRAs` doesn't undo it.
+    public static func load(url: URL, dtype: DType = .float16, merging: LoRASpec? = nil) throws -> MossDiT {
         let (descriptors, _) = try SafetensorsHeader.readDescriptors(from: url)
         var config = try MossDiTConfig(descriptors: descriptors)
         config.qkvLayout = .fused  // the loader fuses split files
         let prefix = MossDiTConfig.keyPrefix(descriptors.map(\.name))
-        return MossDiT(weights: try WeightLoader.load(url: url, prefix: prefix).arrays, config: config, dtype: dtype)
+        var weights = try WeightLoader.load(url: url, prefix: prefix).arrays
+        if let merging {
+            try MossModelTools.withBoundedCache {
+                try MossModelTools.fuseLoRA(merging, into: &weights, config: config) { keepsFP32($0) ? .float32 : dtype }
+            }
+        }
+        return MossDiT(weights: weights, config: config, dtype: dtype)
     }
 
     /// One conditioning branch of a packed forward: text states `[S,4096]` (valid tokens only) and

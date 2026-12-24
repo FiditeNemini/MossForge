@@ -151,9 +151,14 @@ def edit_body(
 
 
 class MossForgeClient:
-    def __init__(self, base_url: str = DEFAULT_URL, http: httpx.Client | None = None) -> None:
+    def __init__(
+        self, base_url: str = DEFAULT_URL, http: httpx.Client | None = None, token: str | None = None
+    ) -> None:
+        """``token``: the server's access token, needed when it runs on another Mac."""
         self.base_url = base_url.rstrip("/")
         self._http = http or httpx.Client(timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=5.0))
+        if token:
+            self._http.headers["Authorization"] = f"Bearer {token}"
 
     def _check(self, response: httpx.Response) -> httpx.Response:
         if response.status_code >= 400:

@@ -316,8 +316,16 @@ Routes: `GET /health`, `/v1/status`, `/v1/models`, `/v1/moss/options`, `/v1/moss
 an earlier job's; see [editing](editing.md)). Body: `prompt` **or**
 `layout` (JSON object), `variant` (sft | turbo | base), `size`/`width`/`height`, `n`, `steps`,
 `guidance_scale`, `shift`, `seed`, `slg` (`official` | `off` | object), `loras` (`path`, `strength`,
-`blocks`). Loopback only unless `--lan`; one job at a time; models unload after `--idle-unload` minutes;
+`blocks`). One job at a time; models unload after `--idle-unload` minutes;
 `--residency auto|keepLoaded|saveMemory` is Settings → Memory (default `auto`).
+`--merge-turbo` (also on `generate`) is Settings → Speed: the Turbo LoRA is merged into the model as it loads.
+
+**Who can use it.** Only this Mac, unless you start it with `--lan` (in the app: Settings → General → Network & server →
+Allow network access). Other devices then need the **access token**, sent as `Authorization: Bearer <token>`; in
+OpenAI-style apps, paste it as the API key. The app shows it on the Server page, with **Copy Token** and **New Token**
+(which locks out devices using the old one). `moss-mlx serve --lan` takes `--token` or the `MOSSFORGE_TOKEN` environment
+variable, and otherwise prints a new token at each start. This Mac never needs it, but websites open in a browser here
+are refused.
 
 In the app, the **Server** page starts and stops the same server. Its **Request log** scrolls (the last 500 entries,
 newest at the bottom, followed as requests arrive); **Clear** empties it.

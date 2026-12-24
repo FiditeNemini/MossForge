@@ -324,8 +324,16 @@ extension HelpCorpus {
             an earlier job's; see [editing](editing.md)). Body: `prompt` **or**
             `layout` (JSON object), `variant` (sft | turbo | base), `size`/`width`/`height`, `n`, `steps`,
             `guidance_scale`, `shift`, `seed`, `slg` (`official` | `off` | object), `loras` (`path`, `strength`,
-            `blocks`). Loopback only unless `--lan`; one job at a time; models unload after `--idle-unload` minutes;
+            `blocks`). One job at a time; models unload after `--idle-unload` minutes;
             `--residency auto|keepLoaded|saveMemory` is Settings → Memory (default `auto`).
+            `--merge-turbo` (also on `generate`) is Settings → Speed: the Turbo LoRA is merged into the model as it loads.
+
+            **Who can use it.** Only this Mac, unless you start it with `--lan` (in the app: Settings → General → Network & server →
+            Allow network access). Other devices then need the **access token**, sent as `Authorization: Bearer <token>`; in
+            OpenAI-style apps, paste it as the API key. The app shows it on the Server page, with **Copy Token** and **New Token**
+            (which locks out devices using the old one). `moss-mlx serve --lan` takes `--token` or the `MOSSFORGE_TOKEN` environment
+            variable, and otherwise prints a new token at each start. This Mac never needs it, but websites open in a browser here
+            are refused.
 
             In the app, the **Server** page starts and stops the same server. Its **Request log** scrolls (the last 500 entries,
             newest at the bottom, followed as requests arrive); **Clear** empties it.
@@ -477,6 +485,19 @@ extension HelpCorpus {
             A LoRA starts at its **default strength**, and its strength control spans the **range** set for it in the Models
             inspector (−2 to 2 unless changed). Widen it for LoRAs made for bigger weights, e.g. −10 to 10; ones made on the
             Train screen carry their recommended range. Type in the box beside the control to go past either end.
+
+            ## Merge the Turbo for faster images
+
+            **Settings → Speed → Merge the Turbo into the model when it loads** (off by default) adds the Turbo LoRA to the model's
+            weights once, in memory, instead of applying it at every step. On an M2 Ultra a 1024×1024 Turbo image took 11.0 s
+            instead of 12.5 s.
+
+            - It works with bf16, fp16 and int8 models. You don't need an fp32 model, and your model files aren't changed.
+            - The same seed gives a slightly different image than with the setting off: the composition stays, but details and
+              lettering can change, for better or worse.
+            - Your other LoRAs still work, but they are applied at every step, so the saving is a little smaller.
+            - Loading takes a second or two longer, and switching between Turbo and no Turbo reloads the model.
+            - Nothing changes for models with a built-in Turbo, or for lodestones' data-space Turbo.
 
             ## Memory and speed
 
@@ -1224,6 +1245,13 @@ extension HelpCorpus {
             make a private one. Checked by A/B against the pre-sharing binary through `moss-mlx serve`: enhance,
             generate and caption outputs byte-identical in auto and saveMemory.
 
+            **Turbo merged at load** (`Options.mergeTurbo`, off by default). `TurboMerge.place` (Engine, tested) sends a flow Turbo
+            LoRA either to `request.loras` (unmerged, F32 at every step) or to `MossModelPaths.mergedLoRA`, which `MossDiT.load(merging:)`
+            adds with `MossModelTools.fuseLoRA`: fp32 maths, each tensor then stored in fp16. Being in the paths, it is part of the
+            resident pipeline's identity, so a change reloads the DiT. A bf16 working dtype keeps it unmerged (13.8 dB against
+            unmerged, fp16 23.1). M2 Ultra, 1024², akhaliq 4-step: 12.5 → 11.0 s per image (three prompts, 23.8–35.7 dB off vs on);
+            s/step 2.61 → 2.22 on an int8 DiT (20.4 dB), 2.81 → 2.51 with a style LoRA on top (25.4 dB); one prompt each.
+
             Testing policy: after the one 50-step CFG-3 baseline, generation tests use the 8-step CFG-1 Turbo
             LoRA (Phase 2) or short runs; parity fixtures stay tiny.
 
@@ -1232,6 +1260,17 @@ extension HelpCorpus {
             `MossForgeEngine/Server/`: `MossHTTPServer` (Network.framework listener) → `MossServerRouter` (routes,
             `MossGenerationBody` validation, one `InferenceQueue`, `GenerationJobStore`) → `MossEngine` → any backend. The
             same router serves the stub (`mossforge serve`, used by the MCP end-to-end test) and MLX (`moss-mlx serve`).
+            Before the router, `ServerAccess` (tested) turns requests away: other devices without the bearer token (401), and on
+            loopback any website `Origin` or non-loopback `Host` (403; the latter is DNS rebinding). The peer address decides who is
+            "this Mac", never a header. The app restarts the server and re-arms idle unload when `ServerSetup` says so; it compares
+            `MossEngine.id`, because a new engine has the old one's backend name.
+
+            **One GPU job at a time** holds at two levels. `MossEngine` has a private single-flight gate around every backend job and
+            `releaseResidentModels`, so no caller can overlap jobs (`MossBackend` is an actor, but actors are re-entrant at each
+            `await`). The front-ends' shared `InferenceQueue` sits outside it and adds queue depth, idle unload and order across
+            engines. Take the queue first, then call the engine; never use the queue from inside a job. A cancelled waiter leaves
+            either line at once and its job never starts.
+
             `/v1/moss/edit[/jobs]` parses the same JSON twice — as `MossGenerationBody` and as `MossEditBody` (one source:
             base64 `image` or a finished `job`, never a path) — stages the source in a scratch folder as
             `GenerationRequest.references[0]`, sizes the output from the source unless the client gave one, refuses a request

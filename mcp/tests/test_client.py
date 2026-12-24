@@ -66,6 +66,19 @@ def test_generate_returns_png_and_seed_header() -> None:
     assert (result.png, result.seed) == (PNG, 42)
 
 
+@pytest.mark.parametrize(("token", "header"), [("abc", "Bearer abc"), (None, None), ("", None)])
+def test_the_access_token_is_sent_when_set(token: str | None, header: str | None) -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("authorization"))
+        return httpx.Response(200, json={"data": []})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    MossForgeClient("http://moss.test", http=http, token=token).models()
+    assert seen == [header]
+
+
 def test_server_errors_surface_their_message() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

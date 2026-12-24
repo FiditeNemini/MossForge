@@ -12,10 +12,14 @@ struct AppSettings: Codable, Equatable {
     var outputDirectory: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/MossForge")
     var egressEnabled = false
     var serverPort = 7860
+    /// What other devices send to use the server while network access is on (made on first launch).
+    var serverToken = ""
     var idleUnloadMinutes = 10
     /// Settings → Network & server → Memory: what stays loaded between jobs. Save memory on a fresh
     /// install when this Mac has under 64 GB (`MossMemoryTier`).
     var residencyMode = MossMemoryTier.current.defaultResidencyMode
+    /// Settings → Speed: merge the Turbo LoRA into the model as it loads (`TurboMerge`). Off = applied at every step.
+    var mergeTurbo = false
     /// Settings → Models: explicit VAE / text encoder / tokenizer (unset = the models-folder layout).
     var overrides = MossModelLayout.Overrides()
     /// Generate → Profile: the user's saved combinations (the built-ins live in `GenerationProfile`).
@@ -37,7 +41,7 @@ struct AppSettings: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case theme, modelsDirectory, outputDirectory, egressEnabled, serverPort, idleUnloadMinutes, overrides, profiles, diagnosticsEnabled
-        case modelBundleRepo, residencyMode, prompts, bookmarks, trainingLogsEnabled
+        case modelBundleRepo, residencyMode, prompts, bookmarks, trainingLogsEnabled, serverToken, mergeTurbo
     }
 
     /// Tolerant: a field added after the settings were saved keeps its default instead of resetting all.
@@ -49,6 +53,7 @@ struct AppSettings: Codable, Equatable {
         outputDirectory = (try? c.decode(URL.self, forKey: .outputDirectory)) ?? d.outputDirectory
         egressEnabled = (try? c.decode(Bool.self, forKey: .egressEnabled)) ?? d.egressEnabled
         serverPort = (try? c.decode(Int.self, forKey: .serverPort)) ?? d.serverPort
+        serverToken = (try? c.decode(String.self, forKey: .serverToken)) ?? d.serverToken
         idleUnloadMinutes = (try? c.decode(Int.self, forKey: .idleUnloadMinutes)) ?? d.idleUnloadMinutes
         overrides = (try? c.decode(MossModelLayout.Overrides.self, forKey: .overrides)) ?? d.overrides
         profiles = (try? c.decode([GenerationProfile].self, forKey: .profiles)) ?? d.profiles
@@ -56,6 +61,7 @@ struct AppSettings: Codable, Equatable {
         trainingLogsEnabled = (try? c.decode(Bool.self, forKey: .trainingLogsEnabled)) ?? d.trainingLogsEnabled
         modelBundleRepo = (try? c.decode(String.self, forKey: .modelBundleRepo)) ?? d.modelBundleRepo
         residencyMode = (try? c.decode(MossResidencyMode.self, forKey: .residencyMode)) ?? d.residencyMode
+        mergeTurbo = (try? c.decode(Bool.self, forKey: .mergeTurbo)) ?? d.mergeTurbo
         prompts = (try? c.decode(MossPrompts.self, forKey: .prompts)) ?? d.prompts
         bookmarks = (try? c.decode(SecurityScopedBookmarks.self, forKey: .bookmarks)) ?? d.bookmarks
     }
@@ -175,6 +181,10 @@ final class AppStore {
         var settings = AppSettings.load()
         // Reopen the folders picked in earlier launches before anything reads them (sandbox).
         _ = settings.bookmarks.startAccessing()
+        if settings.serverToken.isEmpty {
+            settings.serverToken = ServerAccess.newToken()
+            settings.save()
+        }
         self.settings = settings
         engine = Self.makeEngine(settings)
         server = ServerController(queue: inferenceQueue)
@@ -191,8 +201,10 @@ final class AppStore {
         if dits.contains(where: { $0.hasSuffix(".safetensors") && !$0.contains("-dataspace") }),
             (try? MossModelPaths.resolve(models: s.modelsDirectory, variant: .sft, overrides: s.overrides, requireDiT: false)) != nil
         {
+            var options = MossPipeline.Options()
+            options.mergeTurbo = s.mergeTurbo
             return MossEngine(backend: MossBackend(
-                models: s.modelsDirectory, overrides: s.overrides, residency: MossBackend.residency(for: s.residencyMode)))
+                models: s.modelsDirectory, options: options, overrides: s.overrides, residency: MossBackend.residency(for: s.residencyMode)))
         }
         return MossEngine()
     }
@@ -202,22 +214,26 @@ final class AppStore {
 
     /// After setup downloads models: a fresh engine (MLX now that the files are here) and library.
     func modelsChanged() {
-        let previous = engine
-        Task { await previous.releaseResidentModels() }
-        engine = Self.makeEngine(settings)
+        replaceEngine()
         server.attach(engine: engine, settings: settings)
         refreshLibrary()
+    }
+
+    /// A new engine for the current settings. The old one's models go when its turn in the shared queue comes:
+    /// after the jobs already waiting for it (which would load them again), before any job for the new one.
+    private func replaceEngine() {
+        let (previous, queue) = (engine, inferenceQueue)
+        Task { try? await queue.run { await previous.releaseResidentModels() } }
+        engine = Self.makeEngine(settings)
     }
 
     private func reconfigure(old: AppSettings) {
         if !settings.diagnosticsEnabled, old.diagnosticsEnabled { help.forgetDiagnostics() }
         // A new bookmark means newly granted access (sandbox): re-picking the same folder must reload too.
         if settings.modelsDirectory != old.modelsDirectory || settings.overrides != old.overrides
-            || settings.residencyMode != old.residencyMode || settings.bookmarks != old.bookmarks
+            || settings.residencyMode != old.residencyMode || settings.mergeTurbo != old.mergeTurbo || settings.bookmarks != old.bookmarks
         {
-            let previous = engine
-            Task { await previous.releaseResidentModels() }
-            engine = Self.makeEngine(settings)
+            replaceEngine()
             refreshLibrary()
         }
         server.attach(engine: engine, settings: settings)

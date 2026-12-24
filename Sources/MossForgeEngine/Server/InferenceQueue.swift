@@ -6,9 +6,12 @@ import Foundation
 /// Optionally it frees that resident model when nothing has run for a while
 /// (`setIdleRelease`): the release runs once per idle stretch, through the queue itself, so
 /// a request that arrives mid-release waits for it rather than racing it.
+///
+/// A task cancelled while it waits leaves the line at once with `CancellationError`; its job never starts.
 public actor InferenceQueue {
     private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(id: Int, slot: CheckedContinuation<Void, any Error>)] = []
+    private var nextWaiter = 0
     /// Jobs running or waiting.
     public private(set) var pending = 0
 
@@ -35,6 +38,7 @@ public actor InferenceQueue {
     }
 
     private func runSlot<T: Sendable>(markResident: Bool, _ job: @Sendable () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
         pending += 1
         if markResident {
             epoch += 1
@@ -42,22 +46,47 @@ public actor InferenceQueue {
             idleTimer = nil
         }
         if busy {
-            await withCheckedContinuation { waiters.append($0) }
+            do {
+                try await waitForSlot()
+            } catch {
+                pending -= 1  // left the line: the slot was never this job's to hand on
+                throw error
+            }
         } else {
             busy = true
         }
+        var started = false
         defer {
             pending -= 1
-            if markResident { hasResident = true }
+            if markResident, started { hasResident = true }
             // Hand the slot straight to the next waiter (FIFO), or free it.
             if waiters.isEmpty {
                 busy = false
                 armIdleTimer()
             } else {
-                waiters.removeFirst().resume()
+                waiters.removeFirst().slot.resume()
             }
         }
+        try Task.checkCancellation()  // cancelled in the moment the slot was handed over
+        started = true
         return try await job()
+    }
+
+    private func waitForSlot() async throws {
+        let id = nextWaiter
+        nextWaiter += 1
+        // `onCancel` can only reach the actor once the line below has suspended, so the waiter is in the list by then.
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+        } onCancel: {
+            Task { await self.leave(id) }
+        }
+    }
+
+    /// A cancelled waiter leaves the line (unless its turn has already come).
+    private func leave(_ id: Int) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).slot.resume(throwing: CancellationError())
     }
 
     private func armIdleTimer() {

@@ -1,4 +1,5 @@
 import AppKit
+import MossForgeEngine
 import SwiftUI
 import Tweakbench
 
@@ -27,16 +28,33 @@ struct ServerView: View {
                 HStack {
                     Circle().fill(server.running ? .green : .secondary).frame(width: 9, height: 9)
                     Text(server.running
-                        ? "running · \(server.bindHost):\(store.settings.serverPort)"
+                        ? "running · \(server.bindHost):" + String(store.settings.serverPort)
                         : "stopped").font(.callout).monospacedDigit()
                 }
                 .tweakable("server.status")
                 GroupBox {
                     row("Backend", store.backendName)
                     row("Bind host", server.bindHost)
-                    row("Reachable", store.settings.egressEnabled ? "this Mac + LAN" : "this Mac only")
+                    row("Reachable", store.settings.egressEnabled ? "this Mac + LAN (with the token)" : "this Mac only")
                 }
                 .tweakable("server.info")
+                if store.settings.egressEnabled {
+                    GroupBox("Access token") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(store.settings.serverToken)
+                                .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                            HStack {
+                                Button("Copy Token") { copy(store.settings.serverToken) }
+                                Button("New Token") { store.settings.serverToken = ServerAccess.newToken() }
+                                    .help("Devices using the current token stop working until they get the new one")
+                            }
+                            .controlSize(.small)
+                            Text("Other devices send it as “Authorization: Bearer …” (the API key in OpenAI-style apps). This Mac doesn't need it.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .tweakable("server.token")
+                }
                 GroupBox("Endpoints") {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(endpoints, id: \.self) {
@@ -49,11 +67,13 @@ struct ServerView: View {
                     Label(err, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
-                Label(
-                    "This Mac only until you turn on Allow network access in Settings → General → Network & server.",
-                    systemImage: "lock.shield"
-                ).font(.caption).foregroundStyle(.secondary)
-                .tweakable("server.note")
+                if !store.settings.egressEnabled {
+                    Label(
+                        "This Mac only until you turn on Allow network access in Settings → General → Network & server.",
+                        systemImage: "lock.shield"
+                    ).font(.caption).foregroundStyle(.secondary)
+                    .tweakable("server.note")
+                }
             }.frame(width: 340)
             .tweakable("server.controls")
 
@@ -136,9 +156,13 @@ struct ServerView: View {
             -H 'Content-Type: application/json' \
             -d '{"prompt":"a red fox in snow","variant":"turbo"}' --output fox.png
             """
+        copy(cmd)
+    }
+
+    private func copy(_ text: String) {
         #if canImport(AppKit)
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(cmd, forType: .string)
+            NSPasteboard.general.setString(text, forType: .string)
         #endif
     }
 
