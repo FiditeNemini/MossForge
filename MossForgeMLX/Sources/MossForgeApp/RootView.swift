@@ -82,6 +82,7 @@ struct RootView: View {
         case .characterStudio: CharacterStudioView()
         case .gallery: GalleryView()
         case .models: ModelsView()
+        case .merge: MergeView()
         case .train: TrainView()
         case .server: ServerView()
         case .help: HelpView().environment(store.help)

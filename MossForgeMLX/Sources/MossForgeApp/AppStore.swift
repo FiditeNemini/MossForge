@@ -1017,6 +1017,7 @@ final class AppStore {
 
     // MARK: model tools (Models → Convert / Fuse / Merge)
 
+    let merge = MergeDraft()
     private(set) var toolProgress: GenerationProgress?
     private(set) var toolStatus = ""
     var isRunningTool: Bool { toolProgress != nil }

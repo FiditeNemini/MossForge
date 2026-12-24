@@ -28,6 +28,14 @@ public protocol ImageCaptioning: Sendable {
 /// Convert / quantize, fuse LoRAs into, and merge DiTs.
 public protocol ModelTooling: Sendable {
     func runModelTool(_ request: ModelToolRequest, progress: ProgressHandler?) async throws -> ModelToolResult
+    /// Measure how models relate to Base, SFT and each other, for `SmartMergeSolver`.
+    func analyseMerge(_ inputs: SmartMergeInputs, progress: ProgressHandler?) async throws -> SmartMergeStats
+}
+
+extension ModelTooling {
+    public func analyseMerge(_ inputs: SmartMergeInputs, progress: ProgressHandler?) async throws -> SmartMergeStats {
+        throw EngineError.notImplemented(capability: "smart merge")
+    }
 }
 
 /// Train a LoRA on a folder of images + captions.

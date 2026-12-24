@@ -72,6 +72,11 @@ public enum ModelToolOperation: Sendable, Equatable {
     /// The request's input is a finetune / merge; `parent` is the model it came from. Writes a LoRA:
     /// truncated SVD of each 2-D weight's difference (`rank` at most), full diffs for norms and biases.
     case extractLoRA(parent: URL, rank: Int, cutoff: LoRARankCutoff)
+    /// Ratios solved from the weights (`SmartMergeSolver`). The request's input is the official Base.
+    case smartMerge(SmartMergePlan)
+    /// The mix's Turbo LoRAs as one LoRA file, their strengths built in (always fp32). The request's input is the
+    /// official Base, for the tensor shapes.
+    case joinTurbo(TurboMix)
 }
 
 /// Convert / fuse / merge one DiT into a new file.
@@ -90,6 +95,8 @@ public struct ModelToolRequest: Sendable, Equatable {
 
     /// Refuse what can't run before any weights load.
     public func validate() throws {
+        if case .smartMerge(let plan) = operation { return try plan.validate(precision: precision) }
+        if case .joinTurbo(let mix) = operation, !mix.isUsable { throw EngineError.invalidRequest("the Turbo mix has no LoRAs") }
         guard case .extractLoRA(let parent, let rank, _) = operation else { return }
         guard (1...1024).contains(rank) else { throw EngineError.invalidRequest("LoRA rank must be 1…1024 (got \(rank))") }
         guard [.bfloat16, .float16, .float32].contains(precision) else {
@@ -141,6 +148,18 @@ public struct ModelToolRequest: Sendable, Equatable {
             let parentName = parent.deletingPathExtension().lastPathComponent
             out = ModelSidecar(families: ModelSidecar.load(for: parent, isLoRA: false).families, strength: 1)
             what = "Extracted from \(sourceName) against \(parentName): rank \(rank) (\(cutoff)), \(precision.rawValue). Load it on \(parentName)."
+        case .joinTurbo(let mix):
+            out = ModelSidecar(families: [.base, .sft], distill: DistillInfo(steps: mix.steps, route: .flow), strength: 1)
+            what = "Turbo mix in one LoRA: \(mix.summary), CFG 1. Use it at strength 1."
+        case .smartMerge(let plan):
+            switch plan.product {
+            case .model:
+                out = ModelSidecar(families: [plan.sftLevel >= 0.5 ? .sft : .base])
+                what = String(format: "Smart merge at %.0f%% SFT: ", 100 * plan.sftLevel) + plan.summary + ", \(precision.rawValue)."
+            case .lora(let rank):
+                out = ModelSidecar(families: [.base, .sft], strength: 1)
+                what = "Smart merge LoRA, rank \(rank): " + plan.summary + ". Load it on stock Base or SFT."
+            }
         }
         if let notes = source.notes, !notes.isEmpty { what += " Source notes: \(notes)" }
         out.notes = what

@@ -647,47 +647,20 @@ private struct SampleViewer: View {
         let id = TrainingSamples.parse(shown)
         let column = rows.compactMap { row in row.images.first { TrainingSamples.parse($0)?.index == id?.index } }
         let image = NSImage(contentsOf: shown)
-        let pixels = image.flatMap { $0.representations.first }.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
+        let pixels = image.map(InspectableImage.pixels(of:))
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(id.map { $0.step == 0 ? "Before training" : "Step \($0.step)" } ?? "").font(.headline)
                 if let i = id?.index, i < prompts.count { Text(prompts[i]).foregroundStyle(.secondary).lineLimit(2) }
                 Spacer()
                 if let pixels { Text("\(Int(pixels.width))×\(Int(pixels.height))").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                Picker("", selection: $zoom) {
-                    Text("Fit").tag(0.0)
-                    Text("100%").tag(1.0)
-                    Text("200%").tag(2.0)
-                    Text("400%").tag(4.0)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                ZoomPicker(zoom: $zoom)
                 Button { NSWorkspace.shared.activateFileViewerSelecting([shown]) } label: { Image(systemName: "folder") }
                     .help("Show in Finder")
                 ShareLink(item: shown) { Image(systemName: "square.and.arrow.up") }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Group {
-                if let image {
-                    if zoom == 0 {
-                        Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        // Point size = pixel size × zoom ÷ the screen scale, so 100% is one image pixel per screen pixel.
-                        let px = pixels ?? image.size
-                        let screen = NSScreen.main?.backingScaleFactor ?? 2
-                        ScrollView([.horizontal, .vertical]) {
-                            Image(nsImage: image).resizable().interpolation(.none)
-                                .frame(width: px.width * zoom / screen, height: px.height * zoom / screen)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                } else {
-                    Text("Couldn't read \(shown.lastPathComponent)").foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .background(Color.black.opacity(0.25))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            InspectableImage(url: shown, zoom: zoom)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(column, id: \.self) { u in

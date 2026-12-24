@@ -57,13 +57,21 @@ let usage = """
                       [--edit original.png --edit-box y0,x0,y1,x1 …]  redraw only those boxes (same seed = closest)
                       [--edit original.png --edit-mask mask.png]  …or where the mask is white (with --reference:
                                          a masked edit-LoRA edit)
-                      [--model dit.safetensors]  a library DiT instead of the variant's default
+                      [--schedule official|simple]  step spacing (simple = Forge / ComfyUI "Simple")
+                  [--ancestral]  "Euler a": fresh noise at each step
+                  [--blend file@ratio@sftShare … [--sft-level 0…1]]  render a merge built in memory
+                  [--model dit.safetensors]  a library DiT instead of the variant's default
                       [--distill lora.safetensors]  a few-step LoRA, run as its .mfmeta.json sidecar (or name) says
     moss-mlx control-map <image> [--kind canny|pose|depth|normal|lineart|scribble] [--out map.png] [--resolution 1024] [--models ../models]
     moss-mlx convert <dit.safetensors> --precision fp32|bf16|fp16|int8-convrot|fp8|fp8-e5m2|int4-convrot|nvfp4 [--out f]
     moss-mlx fuse <dit.safetensors> --lora file@strength[:blocks]… [--overrides time_embedding.safetensors]
                   [--precision bf16] [--out f]   (fp32 maths; source must be bf16/fp16/fp32)
     moss-mlx merge <A> <B> [C] [--mode weighted|add-difference] [--alpha 0.5] [--lora …] [--precision bf16] [--out f]
+    moss-mlx smart-merge --model file[@preference] … [--base f] [--sft f] [--sft-level 0…1] [--lora-rank N] [--precision bf16] [--out f]
+                  (ratios worked out from the weights; without --out it only analyses)
+    moss-mlx test-prompts                          (the Merge page's test prompts as JSON: id, prompt, seed, size)
+    moss-mlx test-score <prompt id> <image> …      (text, placement and colour against what the prompt asked for)
+    moss-mlx smart-merge-selftest  (known parentage and own parts → merge and LoRA against the formula)
     moss-mlx quant-selftest   (encode → write → load round trip per export precision)
     moss-mlx extract-lora <finetune.safetensors> [--parent dit] [--rank 64] [--cutoff fixed|energy:0.9|threshold:0.02]
                           [--precision bf16|fp16|fp32] [--out f] [--models dir]   (parent: the official model of its family)
@@ -176,6 +184,27 @@ do {
                 request.apply(spec)
                 if let explicitSteps { request.steps = explicitSteps }
             }
+        }
+        if let name = option("--schedule") {
+            guard let kind = MossScheduleKind(rawValue: name) else { print(usage); exit(2) }
+            request.schedule = kind
+        }
+        request.ancestral = args.contains("--ancestral")
+        // --blend file@ratio@sftShare (repeatable): a merge built in memory. Without --sft-level it's the plain
+        // weighted average, whose SFT level is Σ ratio · share.
+        let blend = args.indices.filter { args[$0] == "--blend" && $0 + 1 < args.count }.map { args[$0 + 1].split(separator: "@").map(String.init) }
+        if !blend.isEmpty {
+            let numbers = blend.map { $0.dropFirst().compactMap(Double.init) }
+            guard numbers.allSatisfy({ $0.count == 2 }) else { print(usage); exit(2) }
+            let dits = URL(fileURLWithPath: option("--models") ?? "../models").appendingPathComponent("diffusion_models")
+            let blocks = (0..<42).flatMap { ["layers.\($0).attn", "layers.\($0).ffn"] } + ["other"]
+            request.merge = SmartMergePlan(
+                inputs: SmartMergeInputs(
+                    base: dits.appendingPathComponent("moss_image_base_bf16.safetensors"),
+                    sft: dits.appendingPathComponent("moss_image_sft_bf16.safetensors"), models: blend.map { URL(fileURLWithPath: $0[0]) }),
+                sftShare: numbers.map { $0[1] },
+                sftLevel: option("--sft-level").flatMap(Double.init) ?? numbers.reduce(0) { $0 + $1[0] * $1[1] },
+                ratios: Dictionary(uniqueKeysWithValues: blocks.map { ($0, numbers.map { $0[0] }) }), product: .model)
         }
         if let path = option("--distill") {
             let url = URL(fileURLWithPath: path)
@@ -330,6 +359,63 @@ do {
             progress: { p in print("  \(p.message)") })
         print(r.report)
         print(String(format: "wrote %@ (%.0f MB) in %.0f s", r.output.path, Double(r.bytes) / 1e6, r.seconds))
+
+    case "test-prompts":
+        let list = MergeTestPrompt.suite.map { ["id": $0.id, "prompt": $0.prompt, "seed": Int($0.seed), "width": $0.width, "height": $0.height, "hard": $0.hard] as [String: Any] }
+        print(String(decoding: try JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+
+    case "test-score":
+        let names = positionals()
+        guard names.count > 1, let prompt = MergeTestPrompt.suite.first(where: { $0.id == names[0] }), !prompt.targets.isEmpty else { print(usage); exit(2) }
+        func mean(_ v: [Double]) -> Double { v.isEmpty ? 0 : v.reduce(0, +) / Double(v.count) }
+        for name in names.dropFirst() {
+            guard let r = TestImageReader.check(prompt, image: URL(fileURLWithPath: name)) else { print("\(name): can't read it"); continue }
+            print(String(format: "%@  text %.0f  place %.0f  colour %.0f  stray %d", name, mean(r.checks.map(\.text)), mean(r.checks.compactMap(\.place)),
+                mean(r.checks.compactMap(\.colour)), r.stray.count) + (r.stray.isEmpty ? "" : " (\(r.stray.joined(separator: " ")))"))
+            if args.contains("--lines") {
+                for c in r.checks { print(String(format: "    %3.0f %3.0f %3.0f  ", c.text, c.place ?? 0, c.colour ?? 0) + c.wanted.replacingOccurrences(of: "\n", with: " ")) }
+            }
+        }
+
+    case "smart-merge-selftest":
+        let r = try MossModelTools.smartMergeSelfTest()
+        print(String(format: "parentage error %.4f, merged file error %.2g, LoRA error %.2g", r.share, r.model, r.lora))
+        guard r.share < 0.05, r.model < 1e-4, r.lora < 1e-3 else { print("FAIL"); exit(1) }
+        print("PASS")
+
+    case "smart-merge":
+        // Ratios worked out from the weights: --model file[@preference] …; no --out = analyse only.
+        let models = URL(fileURLWithPath: option("--models") ?? "../models")
+        let dits = models.appendingPathComponent("diffusion_models")
+        let specs = args.indices.filter { args[$0] == "--model" && $0 + 1 < args.count }.map { i -> (URL, Double) in
+            let p = args[i + 1].split(separator: "@", maxSplits: 1)
+            return (URL(fileURLWithPath: String(p[0])), p.count > 1 ? Double(p[1]) ?? 1 : 1)
+        }
+        let inputs = SmartMergeInputs(
+            base: option("--base").map { URL(fileURLWithPath: $0) } ?? dits.appendingPathComponent("moss_image_base_bf16.safetensors"),
+            sft: option("--sft").map { URL(fileURLWithPath: $0) } ?? dits.appendingPathComponent("moss_image_sft_bf16.safetensors"),
+            models: specs.map(\.0))
+        let engine = MossEngine(backend: MossBackend(models: models))
+        let started = Date()
+        let stats = try await engine.analyseMerge(inputs)
+        let preferences = specs.enumerated().map { stats.isPlainBlend($0.offset) ? 0 : $0.element.1 }
+        let solution = SmartMergeSolver.solve(stats, preferences: [preferences], areas: [.everything])
+        print(String(format: "analysed in %.0f s", Date().timeIntervalSince(started)))
+        for (i, (url, _)) in specs.enumerated() {
+            print(String(format: "  SFT %5.2f  own %7.1f  ratio %.3f  kept %4.0f%%  %@", stats.sftShare[i], stats.energy[i].squareRoot(),
+                solution.ratios[0][i], solution.kept[i], url.lastPathComponent) + (stats.isPlainBlend(i) ? "  (plain Base/SFT blend, left out)" : ""))
+        }
+        guard let out = option("--out") else { break }
+        let total = preferences.reduce(0, +)
+        let level = option("--sft-level").flatMap(Double.init) ?? (total > 0 ? zip(preferences, stats.sftShare).reduce(0) { $0 + $1.0 * $1.1 } / total : 0)
+        let plan = SmartMergePlan(
+            inputs: inputs, sftShare: stats.sftShare, sftLevel: min(1, max(0, level)),
+            ratios: Dictionary((stats.groups + ["other"]).map { ($0, solution.ratios[0]) }, uniquingKeysWith: { a, _ in a }),
+            product: option("--lora-rank").flatMap(Int.init).map { .lora(rank: $0) } ?? .model)
+        let r = try await engine.runModelTool(ModelToolRequest(
+            input: inputs.base, operation: .smartMerge(plan), precision: WeightPrecision(rawValue: option("--precision") ?? "bf16") ?? .bfloat16,
+            output: URL(fileURLWithPath: out)))
+        print(String(format: "wrote %@ (%.2f GB) in %.0f s. %@", r.output.path, Double(r.bytes) / 1e9, r.seconds, r.report))
 
     case "convert", "fuse", "merge":
         let cmd = args.first!

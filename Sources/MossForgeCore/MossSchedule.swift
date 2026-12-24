@@ -51,6 +51,14 @@ extension MossSchedule {
     }
 }
 
+/// How the flow sampler spaces its steps.
+public enum MossScheduleKind: String, Sendable, Equatable, Codable, CaseIterable {
+    /// OpenMOSS's own grid (`pipelineSigmas`): the last step only clears the final σ 0.024.
+    case official
+    /// Forge / ComfyUI "Simple": evenly spaced to the end (`sigmas`). At few steps the difference is large.
+    case simple
+}
+
 /// One denoising update of the official flow-Euler sampler.
 public struct MossSamplerStep: Sendable, Equatable {
     public var index: Int
@@ -69,7 +77,7 @@ public struct MossSamplerStep: Sendable, Equatable {
     public var forwards: Int { 1 + (usesNegative ? 1 : 0) + (slgLayers.isEmpty ? 0 : 1) }
 }
 
-/// The per-step plan for a flow-Euler request: σ from `MossSchedule.pipelineSigmas`, which passes
+/// The per-step plan for a flow-Euler request: σ from the request's schedule, which passes
 /// run, and with which blocks skipped — the loop body of the official `__call__`.
 public struct MossSamplerPlan: Sendable, Equatable {
     public var steps: [MossSamplerStep]
@@ -77,7 +85,8 @@ public struct MossSamplerPlan: Sendable, Equatable {
     public var slgScale: Double
 
     public init(request r: GenerationRequest) {
-        let sigmas = MossSchedule.pipelineSigmas(steps: r.steps, shift: r.shift)
+        let sigmas = r.schedule == .simple
+            ? MossSchedule.sigmas(steps: r.steps, shift: r.shift) : MossSchedule.pipelineSigmas(steps: r.steps, shift: r.shift)
         let n = sigmas.count - 1
         let negative = r.cfg != 1
         steps = (0..<n).map { i in
@@ -106,6 +115,15 @@ public enum MossGuidance {
             p += slgScale * (cond - skipped)
         }
         return p
+    }
+
+    /// "Euler a" on the flow path: Euler to `down` (below σ_next), then `scale·x + renoise·ε` with fresh noise,
+    /// which puts x back at σ_next.
+    public static func ancestral(sigma: Double, nextSigma: Double) -> (down: Double, scale: Double, renoise: Double) {
+        guard nextSigma > 0 else { return (0, 1, 0) }
+        let down = nextSigma * nextSigma / sigma
+        let scale = (1 - nextSigma) / (1 - down)
+        return (down, scale, max(0, nextSigma * nextSigma - down * scale * down * scale).squareRoot())
     }
 
     /// Flow-matching Euler: `x + (σ_next − σ)·v`.

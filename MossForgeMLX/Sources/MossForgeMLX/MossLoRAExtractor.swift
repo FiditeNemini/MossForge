@@ -33,13 +33,7 @@ extension MossModelTools {
         }
         let (ss, ps) = (try TensorSource(url: input), try TensorSource(url: parent))
         defer { ss.close(); ps.close() }
-        let dtype: TensorDType = precision == .float32 ? .float32 : precision == .float16 ? .float16 : .bfloat16
-        let mlxType: DType = precision == .float32 ? .float32 : precision == .float16 ? .float16 : .bfloat16
-
-        var tensors: [SafetensorsWriter.Tensor] = []
-        var unchanged = 0, diffs = 0
-        var energyKept: [(key: String, fraction: Double, rank: Int)] = []
-        var (keptTotal, energyTotal) = (0.0, 0.0)
+        var builder = LoRABuilder(rank: rank, cutoff: cutoff, precision: precision)
         try withBoundedCache {
             for (i, layer) in plan.layers.enumerated() {
                 if i % 8 == 0 {
@@ -57,29 +51,8 @@ extension MossModelTools {
                 }
                 guard let (d, energySum) = pair else { continue }
                 let energy = Double(energySum.item(Float.self))
-                guard energy > 0 else { unchanged += 1; continue }
-                let names = MossLoRAExtraction.names(for: layer)
-                guard layer.kind == .lowRank else {
-                    // Norm scales / biases: tiny, kept whole and fp32.
-                    tensors.append(bytes(names.down, d, .float32, layer.shape))
-                    diffs += 1
-                    continue
-                }
-                let maxRank = min(rank, layer.shape[0], layer.shape[1])
-                let (u, s, vt) = truncatedSVD(d, rank: maxRank)
-                let sv = s.asArray(Float.self)
-                let r = cutoff.rank(singularValues: sv, totalEnergy: energy, maxRank: maxRank)
-                // Split √σ into both factors so neither underflows in bf16.
-                let root = s[0..<r].sqrt()
-                let up = (u[0..., 0..<r] * root.reshaped([1, r])).asType(mlxType)
-                let down = (vt[0..<r] * root.reshaped([r, 1])).asType(mlxType)
-                tensors.append(bytes(names.down, down, dtype, [r, layer.shape[1]]))
-                tensors.append(bytes(names.up, up, dtype, [layer.shape[0], r]))
-                tensors.append(scalar(names.alpha, Float(r)))  // alpha = rank ⇒ scale 1
-                let kept = sv.prefix(r).reduce(0.0) { $0 + Double($1) * Double($1) }
-                keptTotal += kept
-                energyTotal += energy
-                energyKept.append((layer.key, min(1, kept / energy), r))
+                guard energy > 0 else { builder.unchanged += 1; continue }
+                builder.add(d, energy: energy, layer: layer)
             }
         }
         progress?(GenerationProgress(step: plan.layers.count, totalSteps: plan.layers.count, message: "writing \(output.lastPathComponent)"))
@@ -87,15 +60,9 @@ extension MossModelTools {
             source: input.deletingPathExtension().lastPathComponent, parent: parent.deletingPathExtension().lastPathComponent,
             rank: rank, cutoff: cutoff)
         metadata["precision"] = precision.rawValue
-        let bytes = try SafetensorsWriter.write(tensors, metadata: metadata, to: output)
+        let bytes = try SafetensorsWriter.write(builder.tensors, metadata: metadata, to: output)
 
-        let worst = energyKept.min { $0.fraction < $1.fraction }
-        let ranks = energyKept.map(\.rank)
-        var report = String(
-            format: "%d low-rank layers (rank %d–%d), %.1f%% of the difference energy kept overall",
-            energyKept.count, ranks.min() ?? 0, ranks.max() ?? 0, energyTotal > 0 ? 100 * keptTotal / energyTotal : 100)
-        if let worst { report += String(format: " (least: %@ %.1f%%)", worst.key, 100 * worst.fraction) }
-        report += "; \(diffs) norm/bias diffs; \(unchanged) tensors unchanged"
+        var report = builder.report
         let skipped = plan.sourceOnly.count + plan.parentOnly.count + plan.mismatched.count
         if skipped > 0 {
             report += "; skipped \(skipped): "
@@ -176,5 +143,61 @@ extension MossModelTools {
         let fixedRank = try MossLoRAKeyMap.plan(url: fixedOut, config: config, targetShapes: parentW.mapValues(\.shape))
             .parts.filter { $0.kind == .lowRank }.map(\.rank).max() ?? 0
         return (worst, plan.parts.filter { $0.kind == .lowRank }.map(\.rank), fixedRank)
+    }
+}
+
+/// Turns per-layer weight differences into a LoRA: truncated SVD for 2-D weights, whole diffs for norms and biases.
+struct LoRABuilder {
+    let rank: Int
+    let cutoff: LoRARankCutoff
+    let precision: WeightPrecision
+    var tensors: [SafetensorsWriter.Tensor] = []
+    var unchanged = 0
+    private var diffs = 0
+    private var energyKept: [(key: String, fraction: Double, rank: Int)] = []
+    private var (keptTotal, energyTotal) = (0.0, 0.0)
+
+    init(rank: Int, cutoff: LoRARankCutoff, precision: WeightPrecision) {
+        self.rank = rank
+        self.cutoff = cutoff
+        self.precision = precision
+    }
+
+    mutating func add(_ d: MLXArray, energy: Double, layer: MossLoRAExtraction.Layer) {
+        let dtype: TensorDType = precision == .float32 ? .float32 : precision == .float16 ? .float16 : .bfloat16
+        let mlxType: DType = precision == .float32 ? .float32 : precision == .float16 ? .float16 : .bfloat16
+        let names = MossLoRAExtraction.names(for: layer)
+        guard layer.kind == .lowRank else {
+            // Norm scales / biases: tiny, kept whole and fp32.
+            tensors.append(MossModelTools.bytes(names.down, d, .float32, layer.shape))
+            diffs += 1
+            return
+        }
+        let maxRank = min(rank, layer.shape[0], layer.shape[1])
+        let (u, s, vt) = MossModelTools.truncatedSVD(d, rank: maxRank)
+        let sv = s.asArray(Float.self)
+        let r = cutoff.rank(singularValues: sv, totalEnergy: energy, maxRank: maxRank)
+        // Split √σ into both factors so neither underflows in bf16.
+        let root = s[0..<r].sqrt()
+        let up = (u[0..., 0..<r] * root.reshaped([1, r])).asType(mlxType)
+        let down = (vt[0..<r] * root.reshaped([r, 1])).asType(mlxType)
+        tensors.append(MossModelTools.bytes(names.down, down, dtype, [r, layer.shape[1]]))
+        tensors.append(MossModelTools.bytes(names.up, up, dtype, [layer.shape[0], r]))
+        tensors.append(MossModelTools.scalar(names.alpha, Float(r)))  // alpha = rank ⇒ scale 1
+        let kept = sv.prefix(r).reduce(0.0) { $0 + Double($1) * Double($1) }
+        keptTotal += kept
+        energyTotal += energy
+        energyKept.append((layer.key, min(1, kept / energy), r))
+    }
+
+    var report: String {
+        let worst = energyKept.min { $0.fraction < $1.fraction }
+        let ranks = energyKept.map(\.rank)
+        var report = String(
+            format: "%d low-rank layers (rank %d–%d), %.1f%% of the difference energy kept overall",
+            energyKept.count, ranks.min() ?? 0, ranks.max() ?? 0, energyTotal > 0 ? 100 * keptTotal / energyTotal : 100)
+        if let worst { report += String(format: " (least: %@ %.1f%%)", worst.key, 100 * worst.fraction) }
+        report += "; \(diffs) norm/bias diffs; \(unchanged) tensors unchanged"
+        return report
     }
 }

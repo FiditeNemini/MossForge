@@ -83,6 +83,28 @@ import Testing
         defer { second.stop() }
         #expect(try await get(port, origin: nil) == 200)
     }
+
+    /// `stop` lets go of the port a moment later, so an immediate restart used to fail now and then.
+    @Test func quickRestartsNeverLoseThePort() async throws {
+        let server = MossHTTPServer(router: MossServerRouter(engine: MossEngine(), modelsDirectory: FileManager.default.temporaryDirectory))
+        let port = try await server.start(port: 0, policy: NetworkPolicy())
+        for _ in 0..<200 {
+            server.stop()
+            #expect(try await server.start(port: port, policy: NetworkPolicy()) == port)
+        }
+        server.stop()
+    }
+
+    @Test func aPortSomeoneElseHoldsStillFails() async throws {
+        func server() -> MossHTTPServer {
+            MossHTTPServer(router: MossServerRouter(engine: MossEngine(), modelsDirectory: FileManager.default.temporaryDirectory))
+        }
+        let (holder, late) = (server(), server())
+        let port = try await holder.start(port: 0, policy: NetworkPolicy())
+        defer { holder.stop() }
+        await #expect(throws: (any Error).self) { try await late.start(port: port, policy: NetworkPolicy()) }
+        #expect(!late.isRunning)
+    }
 }
 
 @Suite struct ServerSetupTests {

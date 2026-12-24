@@ -173,6 +173,7 @@ into bf16/fp32, then pick a quantized output. Measured on lodestones' 8-step: in
 fp16 next, **bf16 loses it**. The Fuse tool's **Preset** menu: *Distribute* (SFT + akhaliq 4-step → int8·convrot — one 5.4 GB file on the
 stock Euler sampler, the one to share; credit MOSS-Image and akhaliq, both Apache-2.0), *8 steps* (lodestones
 `lora_latest` at 0.7 → int8·convrot, stock Euler too), *Archive* (fp32). **Merge** does weighted sum `(1−α)A + αB` or add-difference `A + α(B − C)`.
+To combine several finetunes with ratios worked out for you, use the **Merge** page: [merging.md](merging.md).
 **Extract LoRA** saves what a finetune or merge changed as a LoRA on its parent, so you can keep a few hundred MB
 instead of a 10 GB file. Pick the DiT, then Tools → **Extract LoRA…**: the **Parent** is chosen for you (the
 official Base or SFT file of the model's family; change it if the finetune came from something else), **Rank** is

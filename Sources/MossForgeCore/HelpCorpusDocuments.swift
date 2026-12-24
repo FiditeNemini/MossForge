@@ -181,6 +181,7 @@ extension HelpCorpus {
             fp16 next, **bf16 loses it**. The Fuse tool's **Preset** menu: *Distribute* (SFT + akhaliq 4-step → int8·convrot — one 5.4 GB file on the
             stock Euler sampler, the one to share; credit MOSS-Image and akhaliq, both Apache-2.0), *8 steps* (lodestones
             `lora_latest` at 0.7 → int8·convrot, stock Euler too), *Archive* (fp32). **Merge** does weighted sum `(1−α)A + αB` or add-difference `A + α(B − C)`.
+            To combine several finetunes with ratios worked out for you, use the **Merge** page: [merging.md](merging.md).
             **Extract LoRA** saves what a finetune or merge changed as a LoRA on its parent, so you can keep a few hundred MB
             instead of a 10 GB file. Pick the DiT, then Tools → **Extract LoRA…**: the **Parent** is chosen for you (the
             official Base or SFT file of the model's family; change it if the finetune came from something else), **Rank** is
@@ -811,6 +812,84 @@ extension HelpCorpus {
 
             `--no-checkpointing` turns gradient checkpointing off; `--log` writes the training log; the command prints the
             training loop's peak memory. `MOSSFORGE_TRAIN_CACHE_GB` changes the cache cap (default 4).
+
+            """#
+        ),
+        (
+            "docs/user/merging.md",
+            #"""
+            # Merging models
+
+            The **Merge** page combines several finetunes into one model, works out how much of each to use, and shows you test
+            images before you save anything.
+
+            ## Steps
+
+            1. **Add** the models (Base or SFT finetunes, bf16 / fp16 / fp32). The stock Base and SFT files must be in your models folder.
+            2. **Analyze.** It reads every weight once, a couple of minutes for six models. The result is kept, so you only do it
+               again when the list changes.
+            3. **Set strengths.** 1× is an equal say, 0 turns a model off. Ratios and *Kept* update as you drag.
+            4. **Render Merge** and look. Change something, render again, compare.
+            5. **Export** the full model, a LoRA, a Turbo LoRA, or any of them together.
+
+            ## What the results mean
+
+            **% SFT** is where a model sits between stock Base (0%) and stock SFT (100%), whatever its file name says.
+            **Ratio** is how much of the model's own learning goes in. **Kept** estimates how much of that learning survives next
+            to the others. It comes from the weights, not from pictures: use it to compare settings, then judge the images.
+
+            *Only a blend of Base and SFT* means the model learned nothing of its own; it only moves the Base or SFT level.
+
+            **Set ratio by hand** uses exactly the ratio you choose for one model; the others are worked out around it. Use it for
+            a model marked as changing far more than the others: the automatic ratio keeps such a model very low so that it
+            doesn't drown the rest.
+
+            **Base or SFT** sets where the merge sits between the two official models. *Match the models* averages your list.
+
+            ## Test images
+
+            Fixed prompts with fixed seeds, so any difference comes from the models. **Standard** is a magazine cover with placed
+            text, one with described text, a skin close-up and a street scene. **Hard** asks for more at once:
+
+            - **Poster, placed type**: nine lines in four colors and several typefaces, each with its own place.
+            - **Chalkboard menu**: dishes on the left, prices level with them on the right, in different chalk colors.
+            - **Three labels**: three bottles in order, each with its own words, lettering and color.
+            - **Four named people**: ages, ethnicities, clothes and positions. Judge this one by eye.
+
+            For the hard text prompts, **Text** is the spelling, **Place** is whether each line is where it was asked for, and
+            **Color** is whether the letters are the right color. A line that isn't there scores 0 for all three. Click a picture to
+            see every line with its scores. Font style isn't scored, so the list shows what was asked for next to the picture.
+            Color is measured from the picture: shadows and paper tint lower it a little, so compare models rather than chase 100.
+
+            The merge is built in memory; nothing is exported. **Compare
+            With** renders the same pictures from stock SFT, stock Base or one of your models.
+
+            - **Quick, 4 steps** uses the Turbo. It can add small made-up words that the same model doesn't make at 25 steps.
+            - **Turbo mix** uses the Turbo LoRAs you add, each at its own strength, with your choice of sampler (Euler or Euler a),
+              scheduler and steps, at CFG 1. **MOSS** is the official scheduler: its last step is only a small clean-up, so 6 steps
+              give about 5. **Simple** spreads all of them evenly, like Forge and ComfyUI. In a test on stock SFT, every Turbo run
+              at 8 or more steps was free of made-up words, while the 4-step ones added some. A Turbo that changes the model a lot
+              brings its own look, so keep the same mix when you compare merges.
+            - **Full, 25 steps** (CFG 3) takes several times longer. Use it before trusting the text.
+
+            **Text** is how accurately the requested words were read back; **stray words** are ones nobody asked for. One picture
+            per prompt is a small sample: treat differences of a few percent as a tie. Click a picture for full size, then use ← →
+            for the same picture from other runs and ↑ ↓ for the other pictures.
+
+            Test images live in `~/Library/Application Support/MossForge/merge-tests`, not in the Gallery.
+
+            ## The LoRA
+
+            The LoRA holds only what the models learned beyond Base and SFT, so one file works on stock Base or stock SFT. A
+            LoRA is a compressed copy: a model that was fully trained changes in more directions than a LoRA can hold, so expect
+            it to be weaker than the full merge.
+
+            ## The Turbo LoRA
+
+            **Turbo LoRA from the Turbo mix** joins the LoRAs in the test images' Turbo mix into one file with their strengths
+            built in, so you use it at strength 1. Nothing is approximated: it makes the same change as the separate files. A LoRA
+            can't hold sampler settings, so set the sampler, scheduler, steps and CFG 1 yourself; its notes list them. LoKr and
+            LoHa files can't be joined.
 
             """#
         ),
@@ -1628,6 +1707,17 @@ extension HelpCorpus {
             result: the 168 block linears quantised with their `_scale` and `comfy_quant` blob, the rest bf16,
             and a Turbo's step embedder and modulation biases kept fp32. **Merge** is `(1 − α)·A + α·B`, or
             `A + α·(B − C)` to transplant what B learned on top of C into A.
+
+            **Smart merge** (the Merge page, `moss-mlx smart-merge`) first splits each finetune into parentage and its own part:
+            `W_i = Base + a_i·(SFT − Base) + own_i`, with `a_i` a least-squares fit over all weights. The result is
+            `Base + level·(SFT − Base) + Σ r_i·own_i`. The ratios `r_i` minimise the preference-weighted distance to every
+            model's own part (each scaled by its size) plus a small drift penalty, inside 0…1 (`SmartMergeSolver`, coordinate
+            descent). It needs only the inner products between the own parts, gathered once per block by a streaming pass, so
+            changing a strength re-solves instantly. A ratio set by hand is held fixed while the rest are solved. A model whose
+            own part is no bigger than bf16 rounding is a plain Base/SFT blend and gets no ratio. `rope.bands` is a fixed table and
+            always comes from Base. The LoRA export factorises `Σ r_i·own_i` alone, which is why it fits either parent.
+            `GenerationRequest.merge` builds the same weights in memory as the DiT loads (`MossModelTools.mergedWeights`), for the
+            page's test images. Check: `moss-mlx smart-merge-selftest`.
 
             ## Layouts and editing
 

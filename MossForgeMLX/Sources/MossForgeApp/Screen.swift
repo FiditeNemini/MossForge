@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The top-level surfaces, in sidebar order. (Merge lives in Models → Tools.)
+/// The top-level surfaces, in sidebar order. (Merge is the smart merge;
+/// plain two-model merges stay in Models → Tools.)
 enum Screen: String, CaseIterable, Identifiable {
-    case generate, characterStudio, gallery, models, train, server, help, settings
+    case generate, characterStudio, gallery, models, merge, train, server, help, settings
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .characterStudio: "Character Studio"
         case .gallery: "Gallery"
         case .models: "Models"
+        case .merge: "Merge"
         case .train: "Train"
         case .server: "Server"
         case .help: "Help"
@@ -25,6 +27,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .characterStudio: "person.2.crop.square.stack"
         case .gallery: "photo.on.rectangle"
         case .models: "shippingbox"
+        case .merge: "arrow.triangle.merge"
         case .train: "dumbbell"
         case .server: "server.rack"
         case .help: "questionmark.bubble"

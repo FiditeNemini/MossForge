@@ -238,6 +238,17 @@ result: the 168 block linears quantised with their `_scale` and `comfy_quant` bl
 and a Turbo's step embedder and modulation biases kept fp32. **Merge** is `(1 − α)·A + α·B`, or
 `A + α·(B − C)` to transplant what B learned on top of C into A.
 
+**Smart merge** (the Merge page, `moss-mlx smart-merge`) first splits each finetune into parentage and its own part:
+`W_i = Base + a_i·(SFT − Base) + own_i`, with `a_i` a least-squares fit over all weights. The result is
+`Base + level·(SFT − Base) + Σ r_i·own_i`. The ratios `r_i` minimise the preference-weighted distance to every
+model's own part (each scaled by its size) plus a small drift penalty, inside 0…1 (`SmartMergeSolver`, coordinate
+descent). It needs only the inner products between the own parts, gathered once per block by a streaming pass, so
+changing a strength re-solves instantly. A ratio set by hand is held fixed while the rest are solved. A model whose
+own part is no bigger than bf16 rounding is a plain Base/SFT blend and gets no ratio. `rope.bands` is a fixed table and
+always comes from Base. The LoRA export factorises `Σ r_i·own_i` alone, which is why it fits either parent.
+`GenerationRequest.merge` builds the same weights in memory as the DiT loads (`MossModelTools.mergedWeights`), for the
+page's test images. Check: `moss-mlx smart-merge-selftest`.
+
 ## Layouts and editing
 
 **Layout prompts.** A layout is JSON through the same text pathway — MOSS was trained on it, so

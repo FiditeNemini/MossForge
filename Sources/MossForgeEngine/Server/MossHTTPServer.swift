@@ -32,6 +32,17 @@ public final class MossHTTPServer: @unchecked Sendable {
     @discardableResult
     public func start(port: UInt16, policy: NetworkPolicy, token: String? = nil) async throws -> UInt16 {
         guard !isRunning else { throw EngineError.invalidRequest("server already running") }
+        // A listener that was just stopped lets go of its port a moment later: wait for it, for up to a second.
+        for _ in 0..<20 {
+            do { return try await listen(port: port, policy: policy, token: token) } catch let error as NWError {
+                guard case .posix(.EADDRINUSE) = error else { throw error }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        return try await listen(port: port, policy: policy, token: token)
+    }
+
+    private func listen(port: UInt16, policy: NetworkPolicy, token: String?) async throws -> UInt16 {
         let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true

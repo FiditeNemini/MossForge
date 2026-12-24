@@ -52,6 +52,7 @@ public enum HelpCorpus {
         "docs/user/settings-guide.md",
         "docs/user/help-and-feedback.md",
         "docs/user/training.md",
+        "docs/user/merging.md",
         "docs/user/editing.md",
         "docs/user/upscaling.md",
         "docs/user/captioning.md",

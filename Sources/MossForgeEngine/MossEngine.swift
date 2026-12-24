@@ -112,6 +112,13 @@ public struct MossEngine: Sendable {
         return result
     }
 
+    /// Statistics for a smart merge. Reads every weight of every model; nothing is written.
+    public func analyseMerge(_ inputs: SmartMergeInputs, progress: ProgressHandler? = nil) async throws -> SmartMergeStats {
+        guard capabilities.contains(.modelTooling) else { throw EngineError.notImplemented(capability: "model tooling") }
+        try inputs.validate()
+        return try await gpu.run { try await backend.analyseMerge(inputs, progress: progress) }
+    }
+
     /// Chat with the on-device language model. The transcript must end on a user turn.
     public func chat(_ request: ChatRequest, progress: ProgressHandler? = nil, onText: TextStreamHandler? = nil) async throws -> String {
         guard capabilities.contains(.chat) else { throw EngineError.notImplemented(capability: "chat (no language model loaded)") }

@@ -2,6 +2,20 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.25 — 2026-12-25
+
+- **Merge page.** Add finetuned models, give each a strength, and MossForge works out the ratios from the weights: it
+  finds how much of Base and SFT each model already contains and what it learned itself, so shared parts aren't added
+  twice. Ratios can also be set by hand.
+- **Export the merge** as a full model (fp32 down to 4-bit), as a LoRA for stock Base and SFT, or both. The LoRA is an
+  approximation; the report says how much of the merge it kept.
+- **Test images before exporting.** The merge is built in memory and rendered on fixed prompts and seeds, next to
+  earlier merges or a stock model. Click a picture to enlarge it and step between models.
+- **Text is scored.** Harder prompts ask for exact words, places and colors, and each line shows how it came out.
+- **Turbo mix.** Combine several Turbo LoRAs with their own weights, sampler and steps, and save the mix as one LoRA.
+- **Simple step spacing and Euler a** for Turbo mixes.
+- **Changing a server setting restarts the server reliably.** The restart could fail because the port was still being let go.
+
 ## 0.2.24 — 2026-12-24
 
 - **Faster Turbo images (optional).** Settings → Speed can merge the Turbo LoRA into the model as it loads: about 12% less

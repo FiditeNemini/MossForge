@@ -164,12 +164,14 @@ public final class MossDiT {
 
     /// `merging`: a LoRA added into the weights for good (F32 maths, then the working dtype), so its blocks skip the
     /// per-step LoRA pass. `detachLoRAs` doesn't undo it.
-    public static func load(url: URL, dtype: DType = .float16, merging: LoRASpec? = nil) throws -> MossDiT {
+    public static func load(url: URL, dtype: DType = .float16, merging: LoRASpec? = nil, smartMerge: SmartMergePlan? = nil) throws -> MossDiT {
         let (descriptors, _) = try SafetensorsHeader.readDescriptors(from: url)
         var config = try MossDiTConfig(descriptors: descriptors)
         config.qkvLayout = .fused  // the loader fuses split files
         let prefix = MossDiTConfig.keyPrefix(descriptors.map(\.name))
-        var weights = try WeightLoader.load(url: url, prefix: prefix).arrays
+        var weights = try smartMerge.map { plan in
+            try MossModelTools.mergedWeights(plan) { keepsFP32($0) ? .float32 : dtype }
+        } ?? WeightLoader.load(url: url, prefix: prefix).arrays
         if let merging {
             try MossModelTools.withBoundedCache {
                 try MossModelTools.fuseLoRA(merging, into: &weights, config: config) { keepsFP32($0) ? .float32 : dtype }

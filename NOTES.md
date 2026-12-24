@@ -129,3 +129,12 @@ Ported from comfyui_controlnet_aux (Apache-2.0) by reading its code, no code cop
 Depth runs Apple's Core ML Depth Anything V2 Small (apple/coreml-depth-anything-v2-small, Apache-2.0). Pose uses Apple
 Vision. All weights are user-downloaded under `models/controlnet/` and not bundled (the Annotators repo is
 licence "other": don't add those two files to the public model bundle without checking).
+
+## Smart merge (2026-12-25)
+
+`SmartMerge.swift`, `MossSmartMerge.swift` and the Merge page are original work, developed from the Python
+`moss_automerge.py` (not a dependency).
+
+"Simple" step spacing and "Euler a" (2026-12-25): `MossScheduleKind.simple` is ComfyUI's Simple on the shifted flow
+schedule; `MossGuidance.ancestral` is the rectified-flow ancestral step ComfyUI and Forge use, derived here from its
+two conditions (signal 1 − σ, noise variance σ²). No code copied. Seeds don't match Forge's: the noise differs.

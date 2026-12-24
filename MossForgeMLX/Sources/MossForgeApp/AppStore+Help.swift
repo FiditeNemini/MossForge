@@ -83,6 +83,8 @@ extension ModelToolOperation {
         case .fuse: "fuse"
         case .merge: "merge"
         case .extractLoRA: "extract-lora"
+        case .smartMerge: "smart-merge"
+        case .joinTurbo: "join-turbo"
         }
     }
 }

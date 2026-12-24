@@ -161,6 +161,12 @@ public struct GenerationRequest: Sendable, Equatable {
     public var references: [URL] = []
     /// How the edit LoRA sees `references`; `nil` = detect from the LoRAs' metadata.
     public var editLayout: MossEditLayout?
+    /// Run this merge, built in memory as the DiT loads, instead of a model file.
+    public var merge: SmartMergePlan?
+    /// Step spacing of the flow sampler (the data-space Turbo has its own).
+    public var schedule: MossScheduleKind = .official
+    /// "Euler a": fresh noise at every step but the last (flow sampler only).
+    public var ancestral = false
 
     public init(
         prompt: String, negativePrompt: String = "", variant: MossVariant = .sft,
@@ -188,6 +194,7 @@ public struct GenerationRequest: Sendable, Equatable {
 
     /// Reject requests the model cannot run, before any weights load.
     public func validate() throws {
+        try merge?.validate(precision: .bfloat16)
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw EngineError.invalidRequest("prompt is empty")
         }

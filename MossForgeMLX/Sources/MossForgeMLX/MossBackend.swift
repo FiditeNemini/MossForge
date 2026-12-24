@@ -17,6 +17,8 @@ public struct MossModelPaths: Sendable, Equatable {
     /// A flow Turbo LoRA merged into the DiT as it loads (`Options.mergeTurbo`). Part of what makes a resident
     /// pipeline the right one, so changing it reloads the DiT.
     public var mergedLoRA: LoRASpec?
+    /// A smart merge built in memory in place of `dit`. A changed ratio is a different model, so it reloads.
+    public var smartMerge: SmartMergePlan?
 
     /// `lora` / `timeEmbedding` are `nil` when the Turbo is fused into the DiT (built in).
     public struct TurboAssets: Sendable, Equatable {
@@ -173,7 +175,16 @@ public final class MossPipeline: @unchecked Sendable {
                 if !step.usesNegative { prediction = skipped }
                 prediction = prediction + slgScale * (cond - skipped)
             }
-            x = x + Float(step.nextSigma - step.sigma) * prediction
+            if request.ancestral {
+                let a = MossGuidance.ancestral(sigma: step.sigma, nextSigma: step.nextSigma)
+                x = Float(a.scale) * (x + Float(a.down - step.sigma) * prediction)
+                if a.renoise > 0 {
+                    // Its own stream per step, so a seed always gives the same picture.
+                    x = x + Float(a.renoise) * MLXRandom.normal(shape, key: MLXRandom.key(seed &+ 1_000_003 &* UInt64(step.index + 1)))
+                }
+            } else {
+                x = x + Float(step.nextSigma - step.sigma) * prediction
+            }
             if let pin {
                 let known = (1 - Float(step.nextSigma)) * pin.x0 + Float(step.nextSigma) * epsilon
                 x = pin.mask * x + (1 - pin.mask) * known
@@ -200,7 +211,7 @@ extension MossPipeline {
     /// The DiT with exactly the wanted LoRAs attached (turbo adapter first, then the request's).
     func preparedDiT(loras: [LoRASpec]) throws -> MossDiT {
         if dit == nil {
-            dit = try MossDiT.load(url: paths.dit, dtype: options.ditDType, merging: paths.mergedLoRA)
+            dit = try MossDiT.load(url: paths.dit, dtype: options.ditDType, merging: paths.mergedLoRA, smartMerge: paths.smartMerge)
             attached = []
             if let te = paths.turbo?.timeEmbedding, options.turboOverrides {
                 try dit!.overrideParameters(MLX.loadArrays(url: te))
@@ -538,8 +549,25 @@ public actor MossBackend: EngineBackend {
                 input: request.input, parent: parent, rank: rank, cutoff: cutoff, precision: request.precision, output: request.output,
                 progress: progress)
             (r, report) = (x.result, x.report)
+        case .smartMerge(let plan):
+            let x = try MossModelTools.smartMerge(plan, precision: request.precision, output: request.output, progress: progress)
+            (r, report) = (x.result, x.report)
+        case .joinTurbo(let mix):
+            let t0 = Date()
+            progress?(GenerationProgress(step: 0, totalSteps: 1, message: "joining the Turbo LoRAs"))
+            let shapes = try MossWeightPlan.build(url: request.input, prefix: MossDiTConfig.keyPrefix(of: request.input)).logicalShapes
+            let x = try MossLoRAJoin.write(
+                mix.loras, config: MossModelTools.canonicalConfig(request.input), targetShapes: shapes,
+                metadata: ["produced_by": "MossForge", "op": "join-turbo", "recipe": mix.summary], to: request.output)
+            r = .init(output: request.output, bytes: x.bytes, seconds: Date().timeIntervalSince(t0))
+            report = "Use it at strength 1 with \(mix.ancestral ? "Euler a" : "Euler"), \(mix.schedule.title), \(mix.steps) steps, CFG 1."
         }
         return ModelToolResult(output: r.output, bytes: r.bytes, seconds: r.seconds, report: report)
+    }
+
+    public func analyseMerge(_ inputs: SmartMergeInputs, progress: ProgressHandler?) async throws -> SmartMergeStats {
+        await releaseResidentModels()
+        return try MossModelTools.analyseMerge(inputs, progress: progress)
     }
 
     public func trainLoRA(_ request: TrainingRequest, samples: [TrainingSample], progress: ProgressHandler?) async throws -> TrainingResult {
@@ -607,7 +635,8 @@ public actor MossBackend: EngineBackend {
         var request = request
         let variant: MossVariant = request.variant == .turbo ? .sft : request.variant
         var flowTurbo = request.variant == .turbo && request.distill == nil ? try turboVariantLoRA() : nil
-        var paths = try MossModelPaths.resolve(models: models, variant: variant, overrides: overrides, dit: request.model)
+        var paths = try MossModelPaths.resolve(models: models, variant: variant, overrides: overrides, dit: request.merge?.inputs.base ?? request.model)
+        paths.smartMerge = request.merge
         if let d = request.distill {
             switch d.route {
             case .dataSpace:

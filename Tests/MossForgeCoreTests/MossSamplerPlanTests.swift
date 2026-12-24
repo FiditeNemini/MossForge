@@ -65,6 +65,31 @@ struct MossSamplerPlanTests {
         #expect(MossGuidance.eulerStep(x: 3.0, velocity: 2.0, sigma: 1.0, nextSigma: 0.0) == 1.0)
     }
 
+    @Test func simpleScheduleSpacesEveryStepEvenly() {
+        // Forge / ComfyUI "Simple": u = 1 − k/N, shifted; the last step still covers σ 0.5 → 0. The official grid
+        // stops at 0.024 first, so its last step does almost nothing.
+        var r = GenerationRequest(prompt: "a", steps: 6)
+        #expect(r.schedule == .official && abs(MossSamplerPlan(request: r).steps[5].sigma - 0.024) < 1e-9)
+        r.schedule = .simple
+        let sigmas = MossSamplerPlan(request: r).steps.map(\.sigma)
+        #expect(zip(sigmas, [1, 0.96154, 0.90909, 0.83333, 0.71429, 0.5]).allSatisfy { abs($0 - $1) < 1e-4 })
+        #expect(MossSamplerPlan(request: r).steps[5].nextSigma == 0)
+    }
+
+    @Test func ancestralStepKeepsSignalAndNoiseOnTheSchedule() {
+        // On the flow path x = (1 − σ)·x₀ + σ·ε. Stepping to σ_down, scaling and renoising must land on σ_next:
+        // signal 1 − σ_next, total noise variance σ_next².
+        for (sigma, next) in [(1.0, 0.96), (0.9, 0.7), (0.5, 0.024)] {
+            let a = MossGuidance.ancestral(sigma: sigma, nextSigma: next)
+            #expect(a.down < next && a.renoise > 0)
+            #expect(abs(a.scale * (1 - a.down) - (1 - next)) < 1e-12)
+            #expect(abs(pow(a.scale * a.down, 2) + a.renoise * a.renoise - next * next) < 1e-12)
+        }
+        // The last step goes straight to the clean image, with no noise left in it.
+        let last = MossGuidance.ancestral(sigma: 0.5, nextSigma: 0)
+        #expect(last.down == 0 && last.scale == 1 && last.renoise == 0)
+    }
+
     @Test func validationRejectsBadGuidance() {
         #expect(throws: EngineError.self) {
             try GenerationRequest(prompt: "a", slg: .init(uncondSkipLayers: [42], layers: [], scale: 0, start: 0, stop: 1)).validate()

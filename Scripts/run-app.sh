@@ -15,7 +15,14 @@ elif [[ "${1:-}" != "--no-build" ]]; then
 fi
 APP="$ROOT/MossForgeMLX/.build/MossForge.app"
 mkdir -p "$APP/Contents/MacOS"
-cp "$ROOT/MossForgeMLX/.build/release/MossForgeApp" "$APP/Contents/MacOS/MossForge"
+# Overwriting the binary of a running copy breaks its code signature, and macOS kills the next launch
+# ("Taskgated Invalid Signature"). So: never while it's open, and always as a new file.
+if RUNNING=$(pgrep -f "$APP/Contents/MacOS/MossForge"); then
+  echo "MossForge is already running from this build (pid $RUNNING). Quit it first." >&2
+  exit 1
+fi
+cp "$ROOT/MossForgeMLX/.build/release/MossForgeApp" "$APP/Contents/MacOS/MossForge.new"
+mv -f "$APP/Contents/MacOS/MossForge.new" "$APP/Contents/MacOS/MossForge"
 # SwiftPM resource bundles — above all mlx-swift_Cmlx.bundle (the Metal kernels: without it MLX
 # aborts with "Failed to load the default metallib" on the first GPU op). MLX looks next to the
 # executable; Bundle.main lookups use Contents/Resources.
