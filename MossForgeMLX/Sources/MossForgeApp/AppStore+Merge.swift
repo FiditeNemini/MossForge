@@ -157,44 +157,40 @@ extension AppStore {
         return SmartMergePlan(inputs: inputs, sftShare: stats.sftShare, sftLevel: merge.level, ratios: ratios, product: product)
     }
 
-    /// What Export writes; empty while something ticked isn't ready.
-    func mergeOutputs() -> [ModelToolRequest] {
-        guard let base = mergeAnchor(.base)?.url else { return [] }
-        let models = settings.modelsDirectory
-        var out: [ModelToolRequest] = []
-        if merge.writesModel {
-            guard let model = mergePlan(.model) else { return [] }
-            let stem = MossExport.outputStem(merge.name, precision: merge.precision, suffix: nil)
-            out.append(.init(
-                input: base, operation: .smartMerge(model), precision: merge.precision,
-                output: base.deletingLastPathComponent().appendingPathComponent(stem + ".safetensors")))
-        }
-        if merge.writesLoRA {
-            guard let lora = mergePlan(.lora(rank: merge.rank)) else { return [] }
-            out.append(.init(
-                input: base, operation: .smartMerge(lora), precision: .bfloat16,
-                output: MossLoRAExtraction.outputURL(stem: "\(merge.name)-lora-r\(merge.rank)", models: models)))
-        }
-        if merge.writesTurbo {
-            let mix = merge.tests.mix
-            guard mix.isUsable else { return [] }
-            out.append(.init(
-                input: base, operation: .joinTurbo(mix), precision: .float32,
-                output: MossLoRAExtraction.outputURL(stem: "\(merge.name)-turbo-\(mix.steps)step", models: models)))
-        }
-        return out
+    /// The files Export writes: for the merge as it's set now, or for an earlier test run with its own Turbo mix.
+    func mergeExport(_ run: MergeTestRun? = nil) -> MergeExport {
+        let mix = run == nil ? merge.tests.mix : run?.mix
+        return MergeExport(
+            name: merge.name, model: merge.writesModel ? merge.precision : nil, loraRank: merge.writesLoRA ? merge.rank : nil,
+            turbo: merge.writesTurbo ? mix : nil)
     }
 
-    func exportMerge() {
-        let outputs = mergeOutputs()
+    /// Empty while something ticked isn't ready.
+    func mergeOutputs(_ run: MergeTestRun? = nil) -> [ModelToolRequest] {
+        guard let plan = run == nil ? mergePlan(.model) : run?.plan else { return [] }
+        return mergeExport(run).requests(for: plan, models: settings.modelsDirectory)
+    }
+
+    /// Why Export can't write these files, if it can't.
+    func mergeExportProblem(_ run: MergeTestRun? = nil) -> String? {
+        if let taken = mergeOutputs(run).first(where: { FileManager.default.fileExists(atPath: $0.output.path) }) {
+            return "\(taken.output.lastPathComponent) already exists. Pick another name."
+        }
+        guard let plan = run == nil ? mergePlan(.model) : run?.plan else { return nil }
+        let missing = mergeExport(run).missingFiles(for: plan)
+        return missing.isEmpty ? nil : "Missing: " + missing.map(\.lastPathComponent).joined(separator: ", ")
+    }
+
+    func exportMerge(_ run: MergeTestRun? = nil) {
+        let outputs = mergeOutputs(run)
         guard !merge.isRunning, !outputs.isEmpty else { return }
-        if let taken = outputs.first(where: { FileManager.default.fileExists(atPath: $0.output.path) }) {
+        if let problem = mergeExportProblem(run) {
             merge.failed = true
-            merge.status = "\(taken.output.lastPathComponent) already exists. Pick another name."
+            merge.status = problem
             return
         }
         runMerge("merging") { [engine] report in
-            var lines: [String] = []
+            var lines = run.map { ["Exported \($0.title)."] } ?? []
             for o in outputs {
                 let r = try await engine.runModelTool(o, progress: report)
                 lines.append(String(format: "Wrote %@ (%.2f GB) in %.0f s.", r.output.lastPathComponent, Double(r.bytes) / 1e9, r.seconds)

@@ -148,49 +148,7 @@ struct MergeView: View {
     }
 
     private var exportSection: some View {
-        @Bindable var merge = store.merge
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Name")
-                    TextField("my-merge", text: $merge.name)
-                }
-                .tweakable("merge.export.name")
-                HStack {
-                    Toggle("Full model", isOn: $merge.writesModel)
-                    Spacer()
-                    Picker("Precision", selection: $merge.precision) {
-                        ForEach(MossExport.precisions, id: \.self) { Text(MossExport.displayName($0)).tag($0) }
-                    }
-                    .labelsHidden().fixedSize().disabled(!merge.writesModel)
-                }
-                .tweakable("merge.export.model")
-                HStack {
-                    Toggle("LoRA for Base and SFT", isOn: $merge.writesLoRA)
-                    Spacer()
-                    Picker("Rank", selection: $merge.rank) { ForEach([64, 128, 256, 512], id: \.self) { Text("Rank \($0)").tag($0) } }
-                        .labelsHidden().fixedSize().disabled(!merge.writesLoRA)
-                }
-                .tweakable("merge.export.lora")
-                if merge.writesLoRA {
-                    Text("A LoRA is an approximation: it holds LoRA-based models well and loses part of full finetunes. The report shows how much was kept.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Turbo LoRA from the Turbo mix", isOn: $merge.writesTurbo).tweakable("merge.export.turbo")
-                if merge.writesTurbo {
-                    let mix = merge.tests.mix
-                    Text(mix.isUsable ? "One file at strength 1: \(mix.summary)." : "Set it up first: Test Images, then choose Turbo mix.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Spacer()
-                    Button("Export") { store.exportMerge() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(merge.isRunning || merge.name.isEmpty || store.mergeOutputs().isEmpty)
-                        .tweakable("merge.export.run")
-                }
-            }
-        } label: { Label("Export", systemImage: "square.and.arrow.down") }
+        GroupBox { MergeExportForm() } label: { Label("Export", systemImage: "square.and.arrow.down") }
     }
 
     // MARK: result
@@ -268,4 +226,72 @@ struct MergeView: View {
     }
 
     private func median(_ x: [Double]) -> Double { x.sorted()[x.count / 2] }
+}
+
+/// Name, files and the Export button: for the merge as it's set now, or for one earlier test run.
+struct MergeExportForm: View {
+    @Environment(AppStore.self) private var store
+    var run: MergeTestRun?
+    var onExport: () -> Void = {}
+
+    var body: some View {
+        @Bindable var merge = store.merge
+        let mix = run == nil ? merge.tests.mix : run?.mix
+        // The page's own form reports problems on Export; right after an export its name is always taken.
+        let problem = run == nil ? nil : store.mergeExportProblem(run)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Name")
+                TextField("my-merge", text: $merge.name)
+            }
+            .tweakable("merge.export.name")
+            HStack {
+                Toggle("Full model", isOn: $merge.writesModel)
+                Spacer()
+                Picker("Precision", selection: $merge.precision) {
+                    ForEach(MossExport.precisions, id: \.self) { Text(MossExport.displayName($0)).tag($0) }
+                }
+                .labelsHidden().fixedSize().disabled(!merge.writesModel)
+            }
+            .tweakable("merge.export.model")
+            HStack {
+                Toggle("LoRA for Base and SFT", isOn: $merge.writesLoRA)
+                Spacer()
+                Picker("Rank", selection: $merge.rank) { ForEach([64, 128, 256, 512], id: \.self) { Text("Rank \($0)").tag($0) } }
+                    .labelsHidden().fixedSize().disabled(!merge.writesLoRA)
+            }
+            .tweakable("merge.export.lora")
+            if merge.writesLoRA {
+                caption("A LoRA is an approximation: it holds LoRA-based models well and loses part of full finetunes. The report shows how much was kept.")
+            }
+            Toggle("Turbo LoRA from the Turbo mix", isOn: mix == nil ? .constant(false) : $merge.writesTurbo)
+                .disabled(mix == nil)
+                .tweakable("merge.export.turbo")
+            if let mix {
+                if merge.writesTurbo {
+                    caption(mix.isUsable ? "One file at strength 1: \(mix.summary)." : "Set it up first: Test Images, then choose Turbo mix.")
+                }
+            } else {
+                caption("These test images weren't made with a Turbo mix.")
+            }
+            if let problem {
+                Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .tweakable("merge.export.problem")
+            }
+            HStack {
+                Spacer()
+                Button("Export") {
+                    store.exportMerge(run)
+                    onExport()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(merge.isRunning || store.mergeOutputs(run).isEmpty || problem != nil)
+                .tweakable("merge.export.run")
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
 }

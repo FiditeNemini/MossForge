@@ -7,6 +7,7 @@ import Tweakbench
 struct MergeTestsView: View {
     @Environment(AppStore.self) private var store
     @State private var enlarged: Enlarged?
+    @State private var exporting: UUID?
 
     struct Enlarged: Identifiable {
         var run: UUID
@@ -67,6 +68,27 @@ struct MergeTestsView: View {
         return MergeTestPrompt.suite.filter { run.has($0.id) || (standard && !$0.hard) }
     }
 
+    /// Exports the merge these pictures came from, whatever the sliders say now.
+    private func exportButton(_ run: MergeTestRun) -> some View {
+        Button("Export…") { exporting = run.id }
+            .controlSize(.small)
+            .disabled(store.merge.isRunning || run.plan == nil)
+            .help(run.plan == nil
+                ? "Made by an older version, which didn't keep the exact ratios. Render it again to export it."
+                : "Export \(run.title) with the settings it was rendered with")
+            .accessibilityLabel("Export \(run.title)")
+            .tweakable("merge.tests.export")
+            .popover(isPresented: Binding(get: { exporting == run.id }, set: { if !$0 { exporting = nil } }), arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Export \(run.title)").font(.headline)
+                    Text(run.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    MergeExportForm(run: run) { exporting = nil }
+                }
+                .padding(16).frame(width: 400)
+                .tweakable("merge.tests.exportForm")
+            }
+    }
+
     private func row(_ run: MergeTestRun) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -84,6 +106,7 @@ struct MergeTestsView: View {
                     Text(String(format: "Color %.0f%%", colour)).font(.callout).monospacedDigit().help("Is the text the color the hard prompts asked for?")
                 }
                 if let text = run.averageText { Text(String(format: "Text %.0f%%", text)).font(.callout).monospacedDigit() }
+                if run.isMerge { exportButton(run) }
                 Button { store.merge.tests.trash(run) } label: { Image(systemName: "trash") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).disabled(store.merge.isRunning)
                     .help("Move these test images to the Trash").accessibilityLabel("Move \(run.title) to the Trash")

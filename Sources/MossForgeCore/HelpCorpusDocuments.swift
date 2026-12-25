@@ -830,7 +830,8 @@ extension HelpCorpus {
                again when the list changes.
             3. **Set strengths.** 1× is an equal say, 0 turns a model off. Ratios and *Kept* update as you drag.
             4. **Render Merge** and look. Change something, render again, compare.
-            5. **Export** the full model, a LoRA, a Turbo LoRA, or any of them together.
+            5. **Export** the full model, a LoRA, a Turbo LoRA, or any of them together. To export an earlier merge
+               instead, click **Export…** on its row of test images.
 
             ## What the results mean
 
@@ -875,6 +876,10 @@ extension HelpCorpus {
             **Text** is how accurately the requested words were read back; **stray words** are ones nobody asked for. One picture
             per prompt is a small sample: treat differences of a few percent as a tie. Click a picture for full size, then use ← →
             for the same picture from other runs and ↑ ↓ for the other pictures.
+
+            **Export…** on a merge's row saves that merge: its own ratios, Base or SFT level and Turbo mix, whatever the sliders say
+            now. The name and file choices are the same ones as in the Export section. The source models must still be where they
+            were. Merges rendered before 0.2.26 didn't keep their exact ratios, so their button is off: render them again.
 
             Test images live in `~/Library/Application Support/MossForge/merge-tests`, not in the Gallery.
 

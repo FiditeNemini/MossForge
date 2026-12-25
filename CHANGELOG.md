@@ -2,6 +2,12 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.26 — 2026-12-25
+
+- **Export any merge you've tested.** Each merge's row of test images has its own Export button, which saves that merge
+  with the ratios and Turbo mix it was rendered with, even after you've moved the sliders. Merges rendered in 0.2.25
+  need rendering once more first.
+
 ## 0.2.25 — 2026-12-25
 
 - **Merge page.** Add finetuned models, give each a strength, and MossForge works out the ratios from the weights: it

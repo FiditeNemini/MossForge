@@ -14,6 +14,8 @@ struct MergeTestRun: Identifiable, Codable, Equatable {
     var quick: Bool
     /// The Turbo mix it was rendered with, if it was.
     var mix: TurboMix?
+    /// The exact merge, so it can be exported later. Absent for single models and for merges rendered before 0.2.26.
+    var plan: SmartMergePlan?
     /// Prompt id → text accuracy (0…100); absent for prompts without text.
     var text: [String: Double] = [:]
     /// Prompt id → words nobody asked for.
@@ -21,6 +23,8 @@ struct MergeTestRun: Identifiable, Codable, Equatable {
     /// Prompt id → every piece of text a hard prompt asked for, scored.
     var checks: [String: [TextCheck]]?
 
+    static let onItsOwn = "On its own"
+    var isMerge: Bool { !detail.hasPrefix(Self.onItsOwn) }
     var folder: URL { MergeTests.root.appendingPathComponent(id.uuidString) }
     func image(_ prompt: String) -> URL { folder.appendingPathComponent("\(prompt).png") }
     func has(_ prompt: String) -> Bool { FileManager.default.fileExists(atPath: image(prompt).path) }
@@ -102,21 +106,21 @@ extension AppStore {
     func testMerge() {
         guard let plan = mergePlan(.model) else { return }
         let n = merge.tests.runs.filter { $0.title.hasPrefix("Merge ") }.compactMap { Int($0.title.dropFirst(6)) }.max() ?? 0
-        renderMergeTests(title: "Merge \(n + 1)", detail: String(format: "%.0f%% SFT · ", 100 * plan.sftLevel) + plan.summary) { $0.merge = plan }
+        renderMergeTests(title: "Merge \(n + 1)", detail: String(format: "%.0f%% SFT · ", 100 * plan.sftLevel) + plan.summary, plan: plan) { $0.merge = plan }
     }
 
     /// The same prompts on one model, to compare the merge with.
     func testMergeSource(_ url: URL) {
-        renderMergeTests(title: url.deletingPathExtension().lastPathComponent, detail: "On its own") { $0.model = url }
+        renderMergeTests(title: url.deletingPathExtension().lastPathComponent, detail: MergeTestRun.onItsOwn) { $0.model = url }
     }
 
-    private func renderMergeTests(title: String, detail: String, configure: (inout GenerationRequest) -> Void) {
+    private func renderMergeTests(title: String, detail: String, plan: SmartMergePlan? = nil, configure: (inout GenerationRequest) -> Void) {
         let prompts = MergeTestPrompt.suite.filter { merge.tests.prompts.contains($0.id) }
         let quality = merge.tests.quality
         guard !merge.isRunning, merge.tests.canRender, !prompts.isEmpty else { return }
         let mix = quality == .mix ? merge.tests.mix : nil
         let run = MergeTestRun(
-            title: title, detail: detail + (mix.map { "\nTurbo: \($0.summary)" } ?? ""), quick: quality == .quick, mix: mix)
+            title: title, detail: detail + (mix.map { "\nTurbo: \($0.summary)" } ?? ""), quick: quality == .quick, mix: mix, plan: plan)
         let jobs = prompts.map { p -> (MergeTestPrompt, GenerationRequest) in
             var r = quality != .full
                 ? GenerationRequest(prompt: p.prompt, variant: .turbo, width: p.width, height: p.height, seed: p.seed)

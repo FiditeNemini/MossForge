@@ -148,7 +148,7 @@ public enum SmartMergeSolver {
 }
 
 /// The files an analysis reads.
-public struct SmartMergeInputs: Sendable, Hashable {
+public struct SmartMergeInputs: Sendable, Hashable, Codable {
     public var base: URL
     public var sft: URL
     public var models: [URL]
@@ -172,8 +172,8 @@ public struct SmartMergeInputs: Sendable, Hashable {
 }
 
 /// A solved merge, ready to write.
-public struct SmartMergePlan: Sendable, Equatable {
-    public enum Product: Sendable, Equatable {
+public struct SmartMergePlan: Sendable, Equatable, Codable {
+    public enum Product: Sendable, Equatable, Codable {
         case model
         /// The models' own parts only (no SFT share), so it can go on stock Base or SFT.
         case lora(rank: Int)
@@ -191,6 +191,13 @@ public struct SmartMergePlan: Sendable, Equatable {
         self.sftLevel = sftLevel
         self.ratios = ratios
         self.product = product
+    }
+
+    /// The same recipe, written as something else.
+    public func making(_ product: Product) -> SmartMergePlan {
+        var plan = self
+        plan.product = product
+        return plan
     }
 
     public func validate(precision: WeightPrecision) throws {
