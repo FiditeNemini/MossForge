@@ -14,7 +14,9 @@ extension AppStore {
     }
 
     /// Library LoRAs that want reference images (chinoll / Edit-HQ / MossForge Train → Edit, or "edit" in the name).
-    var editLoRAs: [URL] { availableLoRAs.filter { editInfo($0).isEdit } }
+    /// Those made for the selected model's family come first; the rest follow, since the community ones are all
+    /// named SFT and a Base model (or a merge tagged Base) would otherwise have none.
+    var editLoRAs: [URL] { library.plainLoRAs(preferring: families).map(\.url).filter { editInfo($0).isEdit } }
 
     /// An edit LoRA is in the stack at a non-zero strength.
     var hasActiveEditLoRA: Bool { draft.loras.contains { $0.strength != 0 && editInfo($0.url).isEdit } }

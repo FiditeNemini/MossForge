@@ -4,6 +4,18 @@ A native macOS studio for **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)
 Apache-2.0 5B text-to-image model with long bilingual text rendering and JSON layout control. It runs
 entirely on your Mac through [MLX](https://github.com/ml-explore/mlx-swift), with no cloud inference.
 
+![Generate: a travel poster with its title, tagline and timetable spelled exactly as typed](docs/assets/readme-generate.png)
+
+*Type the words in quotes and MOSS-Image renders them. This poster took 4 Turbo steps.*
+
+![Layout: labelled boxes on a canvas beside the poster made from them](docs/assets/readme-layout.png)
+
+*Layout from Prompt turns an idea into boxes you can move, then draws the picture to match.*
+
+![Character Studio: two reference photos and the dataset made from them](docs/assets/readme-character.png)
+
+*Character Studio makes a captioned training set from one or two photos. The person shown is generated, not real.*
+
 - **Generate** from a prompt or a box-by-box **layout** (exact visible text where you place it), with SFT,
   Base, 4-step and 8-step **Turbo**, LoRAs (per-block strength, LoKr, LoHa) and edit LoRAs with reference images.
 - **Enhance** a short idea into a detailed prompt or a layout, **caption** images and **upscale** them
@@ -33,7 +45,7 @@ releases are described in [docs/dev/release.md](docs/dev/release.md). Put your o
 ## Models
 
 Weights are not in this repository. In the app, **Models → Get Models** downloads a checksummed bundle
-from Hugging Face (default `FiditeNemini/MossForge`, changeable in Settings). Or put the files under
+from Hugging Face (default `FiditeNemini/MossForge`, changeable in Settings), plus an edit LoRA from its author's page. Or put the files under
 `models/` yourself in the ComfyUI layout. See [docs/user/index.md](docs/user/index.md).
 
 ## Documentation

@@ -261,7 +261,9 @@ public enum MossLoRATrainer {
                     + (req.trigger.isEmpty ? "." : ", trigger “\(req.trigger)”.")
             }
             try MLX.save(arrays: tensors, metadata: metadata, url: url)
-            try ModelSidecar(families: [req.family], strength: 1, notes: notes).write(for: url)
+            // A LoRA suits what it was trained on: both families for a Base + SFT blend.
+            let families = ModelSidecar.load(for: req.baseModel, isLoRA: false).families
+            try ModelSidecar(families: families, strength: 1, notes: notes).write(for: url)
         }
 
         // Test images with the adapters as they are now, at a fixed seed per prompt so each row differs only by

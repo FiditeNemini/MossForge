@@ -46,7 +46,7 @@ struct ModelToolSheet: View {
         dit.summary.split(separator: "·").last.flatMap { WeightPrecision(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
     }
     private var sourceIsQuantized: Bool { sourcePrecision.map(MossExport.isQuantized) ?? false }
-    private var loras: [ModelItem] { store.library.loras.filter { $0.sidecar.supports(family) } }
+    private var loras: [ModelItem] { store.library.loras.filter { $0.sidecar.supports(anyOf: dit.sidecar.families) } }
     private var pickedSpecs: [LoRASpec] {
         loras.filter { picked[$0.id] != nil }.map { LoRASpec(url: $0.url, strength: picked[$0.id]!) }
     }
@@ -136,7 +136,7 @@ struct ModelToolSheet: View {
                     systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
             HStack {
-                Text("LoRAs marked for \(family.displayName) — fused in fp32, then encoded. A Turbo LoRA becomes built in.")
+                Text("LoRAs marked for \(dit.sidecar.familyLabel) — fused in fp32, then encoded. A Turbo LoRA becomes built in.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 presets
@@ -232,8 +232,8 @@ struct ModelToolSheet: View {
                 }
             }
             .tweakable("models.tools.extract.parent")
-            if let parent, !parent.sidecar.families.contains(family) {
-                Label("\(parent.name) isn't a \(family.displayName) model — the LoRA will carry the whole family difference.", systemImage: "exclamationmark.triangle")
+            if let parent, !parent.sidecar.supports(anyOf: dit.sidecar.families) {
+                Label("\(parent.name) isn't a \(dit.sidecar.familyLabel) model — the LoRA will carry the whole family difference.", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
             HStack {

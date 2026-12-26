@@ -2,6 +2,22 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.27 — 2026-12-26
+
+- **Get Models includes an edit LoRA.** Character Studio's reference photos and Generate's Edit section need one. It is
+  ticked by default (297 MB) and comes from its author's own page, chinoll/Moss-Image-Edit, which states no licence for it.
+- **Character Studio finds your edit LoRA** in any folder under `models/lora`, whether it's marked Base or SFT, and looks
+  again when you come back to the app.
+- **Faces keep their proportions.** Each shot uses a copy of the reference photo cropped to its own shape. A square photo
+  used to make faces in 2:3 images about 8% too long.
+- **Fewer extra limbs.** Waist-up and wider shots use at least 6 Turbo steps, unless you set a number on Generate.
+- **No more invented freckles** in images made from a reference photo.
+- **Character Studio shows its recipe:** the model, Turbo, steps and LoRAs it takes from Generate.
+- **Merges of Base and SFT count as both,** so LoRAs for either are offered with them.
+- **Missing models are reported.** With none installed, the app could return a placeholder picture as if it were real.
+- **Training starts from the measured learning rate** (3e-4), and slider training from its own defaults.
+- **Smaller fixes:** theme colors on every page, and Generate is off while a layout is empty.
+
 ## 0.2.26 — 2026-12-25
 
 - **Export any merge you've tested.** Each merge's row of test images has its own Export button, which saves that merge

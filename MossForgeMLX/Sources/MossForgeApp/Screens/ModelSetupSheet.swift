@@ -95,9 +95,15 @@ struct ModelSetupSheet: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(g.title)
                             Text(g.summary).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .disabled(missing.isEmpty || task != nil)
+                    if let origin = m.origin(ofGroup: g.id) {
+                        Link("Author's page", destination: ModelBundleSource(repo: origin.repo).pageURL)
+                            .font(.caption).help("huggingface.co/\(origin.repo)")
+                            .tweakable("setup.group.origin")
+                    }
                     Spacer()
                     Text(missing.isEmpty ? "Installed" : gb(missing.reduce(0) { $0 + $1.size }))
                         .font(.caption).monospacedDigit().foregroundStyle(missing.isEmpty ? .green : .secondary)
@@ -162,7 +168,7 @@ struct ModelSetupSheet: View {
                 let written = try await d.download(groups: groups, manifest: manifest) { p in
                     Task { @MainActor in progress = p }
                 }
-                message = "Downloaded \(written.count) file(s). Ready to generate."
+                message = written.count == 1 ? "Downloaded 1 file." : "Downloaded \(written.count) files."
             } catch where Task.isCancelled || error is CancellationError {
                 message = "Cancelled — what's downloaded is kept; Resume carries on from there."
             } catch {

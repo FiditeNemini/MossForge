@@ -188,6 +188,7 @@ private struct MergeThumb: View {
 /// One test image at full size. ← → step through the same picture from every run, keeping the zoom, so two models
 /// can be flicked between; ↑ ↓ change the picture.
 private struct MergeTestViewer: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State var run: UUID
@@ -227,7 +228,7 @@ private struct MergeTestViewer: View {
                         Button { run = r.id } label: {
                             VStack(spacing: 3) {
                                 MergeThumb(url: r.image(prompt)).frame(width: 72)
-                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(r.id == run ? Color.accentColor : .clear, lineWidth: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(r.id == run ? theme.accent : .clear, lineWidth: 2))
                                 Text(r.title).font(.caption2).lineLimit(1).truncationMode(.middle).frame(width: 84)
                             }
                         }

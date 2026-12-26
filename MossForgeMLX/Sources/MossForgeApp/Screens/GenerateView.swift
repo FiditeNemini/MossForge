@@ -19,7 +19,7 @@ struct GenerateView: View {
         PersistentHSplit(key: "generate", sized: .leading, defaultWidth: 440, range: 360...760, otherMin: 420) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if store.library.dits.isEmpty, !store.isScanningLibrary { setupBanner.tweakable("generate.setup") }
+                    if !store.hasModels, !store.isScanningLibrary { setupBanner.tweakable("generate.setup") }
                     if store.editing != nil { editBanner }
                     promptSection.tweakable("generate.prompt")
                     EditReferencesSection().tweakable("generate.edit")
@@ -133,7 +133,7 @@ struct GenerateView: View {
                 }
                 .tweakable("generate.layout.addBoxes")
             }
-        } label: { Label("Layout (abs_centralized boxes)", systemImage: "square.grid.3x3.square") }
+        } label: { Label("Layout", systemImage: "square.grid.3x3.square") }
     }
 
     private func addBox(_ label: LayoutPrompt.Label) {
@@ -175,7 +175,7 @@ struct GenerateView: View {
                         LabeledContent("Turbo", value: "built in · \(built.steps) steps, CFG 1")
                     } else {
                     Picker("Turbo", selection: turbo) {
-                        Text("Off — \(store.family.displayName) 50 steps, CFG").tag("")
+                        Text("Off — \(store.familyLabel) 50 steps, CFG").tag("")
                         Text("None — model is already \(DistillInfo.alreadyDistilled.steps)-step, CFG 1").tag(Self.alreadyDistilledTag)
                         ForEach(store.turboChoices) { t in
                             Text("\(t.name)  ·  \(t.sidecar.distill!.steps) steps").tag(t.relativePath)
@@ -184,7 +184,7 @@ struct GenerateView: View {
                     .tweakable("generate.model.turbo")
                     }
                     if store.builtInTurbo == nil && store.turboChoices.isEmpty {
-                        Text("No Turbo LoRA marked for \(store.family.displayName) — set one up on the Models screen.")
+                        Text("No Turbo LoRA marked for \(store.familyLabel) — set one up on the Models screen.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -398,7 +398,7 @@ struct GenerateView: View {
                 }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(store.isGenerating || store.isEnhancing || (!store.draft.useLayout && store.draft.prompt.trimmingCharacters(in: .whitespaces).isEmpty))
+                    .disabled(store.isGenerating || store.isEnhancing || !store.hasSomethingToGenerate)
                     .tweakable("generate.preview.generate")
             }
             .tweakable("generate.preview.actions")

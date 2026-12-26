@@ -80,7 +80,7 @@ lineart --out map.png`), then
 
 An **edit LoRA** turns MOSS-Image into an instruction editor: give it the picture and say what to change
 ("make the snake bright red, keep everything else the same"). Community ones that work in MossForge
-(all for **SFT**, put them in `models/lora/`):
+(all for **SFT**; **Get Models** downloads chinoll's, put others in `models/lora/`):
 
 | LoRA | Layout | Notes |
 |---|---|---|

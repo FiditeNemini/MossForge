@@ -13,7 +13,7 @@ extension AppStore: HelpHost {
     /// only, never the prompt.
     func helpAppState() -> String {
         var parts = ["backend \(backendName)"]
-        if let dit = selectedDiT { parts.append("model \(dit.name) (\(family.displayName))") }
+        if let dit = selectedDiT { parts.append("model \(dit.name) (\(familyLabel))") }
         if let p = activeProfile { parts.append("profile “\(p.name)”") }
         parts.append(builtInTurbo != nil || activeTurbo != nil ? "Turbo on" : "Turbo off (CFG \(draft.cfg), shift \(draft.shift))")
         parts.append("size \(draft.size.width)×\(draft.size.height)")

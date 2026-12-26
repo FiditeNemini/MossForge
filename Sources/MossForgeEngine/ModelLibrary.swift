@@ -48,6 +48,14 @@ public struct ModelItem: Identifiable, Sendable, Equatable, Hashable {
         return parts.joined(separator: "/")
     }
     public var isDistill: Bool { sidecar.distill != nil }
+    /// The stock `moss_image_<family>` release in any precision. The whole name counts: a Turbo fused into it
+    /// (`moss_image_sft_akhaliq-4step-sft_bf16`) keeps the prefix but isn't the stock model.
+    public func isOfficial(_ family: MossFamily) -> Bool {
+        let stem = "moss_image_\(family.rawValue)", name = name.lowercased().replacingOccurrences(of: "-", with: "_")
+        return name == stem || WeightPrecision.allCases.contains {
+            name == "\(stem)_\($0.rawValue.lowercased().replacingOccurrences(of: "-", with: "_"))"
+        }
+    }
 
     public func hash(into h: inout Hasher) { h.combine(relativePath) }
 }
@@ -109,17 +117,23 @@ public struct ModelLibrary: Sendable, Equatable {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Distillation (Turbo) LoRAs that work with `family` and have what their route needs.
-    public func distills(for family: MossFamily) -> [ModelItem] {
+    /// Distillation (Turbo) LoRAs that work with one of `families` (a blend has both) and have what their route needs.
+    public func distills(for families: [MossFamily]) -> [ModelItem] {
         loras.filter { item in
-            guard item.sidecar.supports(family), let d = item.sidecar.distill, DistillSpec(lora: item.url, info: d) != nil else { return false }
+            guard item.sidecar.supports(anyOf: families), let d = item.sidecar.distill, DistillSpec(lora: item.url, info: d) != nil else { return false }
             return d.route == .flow || supportingFiles(of: item).count == 2
         }
     }
 
-    /// Ordinary LoRAs that work with `family`.
-    public func plainLoRAs(for family: MossFamily) -> [ModelItem] {
-        loras.filter { !$0.isDistill && $0.sidecar.supports(family) }
+    /// Ordinary LoRAs that work with one of `families`.
+    public func plainLoRAs(for families: [MossFamily]) -> [ModelItem] {
+        loras.filter { !$0.isDistill && $0.sidecar.supports(anyOf: families) }
+    }
+
+    /// Every ordinary LoRA, those made for one of `families` first. Base and SFT share one architecture, so the
+    /// others still load: for features that need some LoRA of a kind (edit, control) rather than none.
+    public func plainLoRAs(preferring families: [MossFamily]) -> [ModelItem] {
+        plainLoRAs(for: families) + loras.filter { !$0.isDistill && !$0.sidecar.supports(anyOf: families) }
     }
 
     // MARK: file operations

@@ -98,6 +98,14 @@ struct CharacterDatasetPlanTests {
     }
 }
 
+/// The photo sets the look: a trait named in the instruction gets painted on ("freckles" put freckles on a
+/// clear-skinned reference on SFT, Base and a merge, 2026-12-26).
+@Test func theReferenceInstructionNamesNoTraits() {
+    let p = CharacterDatasetPlan.referencePrompt("A close-up portrait.").lowercased()
+    for trait in ["freckle", "skin", "eye", "colour"] { #expect(!p.contains(trait)) }
+    #expect(p.contains("picture 1"))
+}
+
 /// Character Studio's reference photo: each row restages picture 1 (an edit LoRA's reference).
 @Suite struct CharacterReferencePromptTests {
     @Test func wrapsTheRowPromptAroundPicture1() {
@@ -298,5 +306,13 @@ struct CharacterDatasetPlanTests {
         #expect(CharacterDatasetPlan.promptWithoutPhoto(prompt, description: "") == "A close-up portrait of a person, smiling.")
         #expect(CharacterDatasetPlan.promptWithoutPhoto(prompt, description: "a tall man") == "A close-up portrait of a tall man, smiling.")
         #expect(CharacterDatasetPlan.promptWithoutPhoto("a man smiling", description: "") == "a man smiling")
+    }
+
+    /// 2026-12-26: a standing full-body shot had a third leg on 3 of 4 seeds at 4 steps, 0 of 4 at 6 or 8.
+    @Test func bodyShotsGetAtLeastSixTurboSteps() {
+        #expect(CharacterShot.fullBody.turboSteps(recipe: 4) == 6)
+        #expect(CharacterShot.halfBody.turboSteps(recipe: 4) == 6)
+        #expect(CharacterShot.fullBodyAction.turboSteps(recipe: 8) == 8)
+        #expect(CharacterShot.closeUp.turboSteps(recipe: 4) == 4)
     }
 }

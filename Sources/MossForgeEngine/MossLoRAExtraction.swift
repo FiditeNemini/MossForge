@@ -81,13 +81,13 @@ public enum MossLoRAExtraction {
     }
 
     /// The model a finetune is extracted against: the official `moss_image_<family>_*` file of its family
-    /// (bf16 / fp32 before quantized ones), else any other DiT of the family; never the source itself.
+    /// (bf16 / fp32 before quantized ones), else any other DiT of the family (a blend last); never the source itself.
     public static func defaultParent(for source: URL, family: MossFamily, among dits: [ModelItem]) -> ModelItem? {
         let candidates = dits.filter { $0.url.standardizedFileURL != source.standardizedFileURL && $0.sidecar.supports(family) }
         func score(_ m: ModelItem) -> Int {
-            let official = m.name.lowercased().hasPrefix("moss_image_\(family.rawValue)") ? 0 : 2
+            let official = m.isOfficial(family) ? 0 : 2
             let full = ["bf16", "fp32", "fp16"].contains { m.summary.hasSuffix($0) } ? 0 : 1
-            return official + full
+            return official + full + (m.sidecar.families.count > 1 ? 4 : 0)
         }
         return candidates.min { (score($0), $0.name) < (score($1), $1.name) }
     }

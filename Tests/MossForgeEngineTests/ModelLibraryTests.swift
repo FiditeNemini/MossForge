@@ -86,8 +86,27 @@ struct ModelLibraryTests {
         #expect(lib.supportingFiles(of: turbo).map(\.lastPathComponent).sorted() == [
             "lodestones-8step-sft-dataspace.safetensors", "lodestones-8step-sft-time_embedding.safetensors",
         ])
-        #expect(lib.distills(for: .sft).count == 1 && lib.distills(for: .base).isEmpty)
-        #expect(lib.plainLoRAs(for: .sft).isEmpty)
+        #expect(lib.distills(for: [.sft]).count == 1 && lib.distills(for: [.base]).isEmpty)
+        #expect(lib.plainLoRAs(for: [.sft]).isEmpty)
+    }
+
+    /// Both community edit LoRAs say "sft", so with a Base model picked (a merge tagged Base) Character Studio
+    /// said none was installed (2026-12-26). `preferring` ranks by family instead of hiding.
+    @Test func preferringAFamilyRanksTheOtherFamilysLoRAsLastInsteadOfHidingThem() throws {
+        let m = try tmp()
+        defer { try? FileManager.default.removeItem(at: m) }
+        for path in ["chinoll/Moss-Image-Edit/chinoll-edit-sft", "zed/zed-edit-base", "akhaliq/akhaliq-4step-sft"] {
+            let url = m.appendingPathComponent("lora/\(path).safetensors")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try lora(url)
+        }
+        let lib = ModelLibrary.scan(models: m)
+        #expect(lib.plainLoRAs(for: [.base]).map(\.name) == ["zed-edit-base"])
+        #expect(lib.plainLoRAs(preferring: [.base]).map(\.name) == ["zed-edit-base", "chinoll-edit-sft"])  // never the Turbo
+        #expect(lib.plainLoRAs(preferring: [.sft]).map(\.name) == ["chinoll-edit-sft", "zed-edit-base"])
+        // A Base + SFT blend takes LoRAs and Turbos made for either.
+        #expect(lib.plainLoRAs(for: [.sft, .base]).map(\.name) == ["chinoll-edit-sft", "zed-edit-base"])
+        #expect(lib.distills(for: [.sft, .base]).map(\.name) == ["akhaliq-4step-sft"])
     }
 
     @Test func aFusedTurbosDataspaceFileIsNotListedAsADiT() throws {

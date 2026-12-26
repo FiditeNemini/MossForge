@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 /// all-in-one checkpoint (its DiT is extracted) or a diffusers `transformer/` folder (shards merged).
 /// The VAE and text encoder are shared components and live in Settings.
 struct ModelsView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @State private var selected: String?
     @State private var status = ""
@@ -90,6 +91,15 @@ struct ModelsView: View {
             .overlay {
                 if !search.isEmpty, !items.contains(where: search.matches) {
                     ContentUnavailableView.search(text: searchText)
+                } else if search.isEmpty, items.isEmpty, !store.isScanningLibrary {
+                    ContentUnavailableView {
+                        Label("No models yet", systemImage: "shippingbox")
+                    } description: {
+                        Text("Download the Essentials to start generating, or choose a models folder you already have in Settings.")
+                    } actions: {
+                        Button("Get Models…") { store.showModelSetup = true }.buttonStyle(.borderedProminent)
+                    }
+                    .tweakable("models.list.empty")
                 }
             }
         }
@@ -184,7 +194,7 @@ struct ModelsView: View {
         return layout.landsAfter(dragged.name, onto: folder, items: all, kind: kind)
     }
 
-    private var insertionLine: some View { Capsule().fill(Color.accentColor).frame(height: 3).allowsHitTesting(false) }
+    private var insertionLine: some View { Capsule().fill(theme.accent).frame(height: 3).allowsHitTesting(false) }
 
     private func chevron(_ closed: Bool) -> some View {
         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -295,9 +305,12 @@ private struct FolderDrop: DropDelegate {
 
 /// A small capsule label.
 struct Badge: View {
+    @Environment(\.theme) private var theme
     let text: String
-    var tint: Color = .accentColor
+    /// `nil` = the theme's accent.
+    var tint: Color?
     var body: some View {
+        let tint = tint ?? theme.accent
         Text(text).font(.caption2.weight(.medium))
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(Capsule().fill(tint.opacity(0.18)))
@@ -409,13 +422,15 @@ private struct ModelInspector: View {
         VStack(alignment: .leading, spacing: 8) {
             if item.kind == .dit {
                 Picker("Family", selection: Binding(
-                    get: { sidecar.families.first ?? .sft }, set: { sidecar.families = [$0] })
+                    get: { sidecar.families }, set: { sidecar.families = $0 })
                 ) {
-                    ForEach(MossFamily.allCases) { Text($0.displayName).tag($0) }
+                    ForEach([[MossFamily.sft], [.base], [.sft, .base]], id: \.self) {
+                        Text(ModelSidecar(families: $0).familyLabel).tag($0)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .tweakable("models.inspector.family")
-                Text("Which MOSS-Image family this DiT is (finetunes and merges keep their parent's). Generate uses it to offer matching Turbo LoRAs and LoRAs.")
+                Text("Which MOSS-Image family this DiT is (finetunes keep their parent's; a merge between the two is Base + SFT). Generate uses it to offer matching Turbo LoRAs and LoRAs.")
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
                 HStack {

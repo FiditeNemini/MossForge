@@ -48,4 +48,26 @@ import Testing
         #expect(!ModelBundleSource(repo: "a/b/c").isValid)
         #expect(ModelBundleSource(repo: "https://huggingface.co/someone/Other").repo == "someone/Other")
     }
+
+    /// The edit LoRA comes from its author's page: its own default group, last, so the essentials land first.
+    @Test func companionsAddAGroupFetchedFromTheAuthor() throws {
+        let base = ModelBundleManifest(
+            groups: [
+                .init(id: "essentials", title: "E", summary: "", default: true, size: 1),
+                .init(id: "sft", title: "S", summary: "", default: false, size: 1),
+            ],
+            files: [.init(path: "vae/v.safetensors", group: "essentials", size: 1, sha256: "aa")])
+        let m = base.adding(companions: [.editLoRA])
+        #expect(m.groups.map(\.id) == ["essentials", "edit-lora", "sft"])
+        #expect(m.defaultGroups == ["essentials", "edit-lora"])
+        let file = try #require(m.files.last)
+        #expect(file.path == "lora/chinoll/chinoll-edit-sft.safetensors" && ModelBundleManifest.isSafe(file.path))
+        #expect(m.origin(ofGroup: "edit-lora")?.repo == "chinoll/Moss-Image-Edit")
+        #expect(m.origin(ofGroup: "essentials") == nil)
+        #expect(m.adding(companions: [.editLoRA]) == m)  // not twice
+        #expect(
+            ModelBundleSource().url(for: file).absoluteString
+                == "https://huggingface.co/chinoll/Moss-Image-Edit/resolve/\(file.origin!.revision)/adapter_model.safetensors")
+        #expect(ModelBundleSource().url(for: base.files[0]) == ModelBundleSource().url(for: "vae/v.safetensors"))
+    }
 }

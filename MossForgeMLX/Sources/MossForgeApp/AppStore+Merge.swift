@@ -89,7 +89,7 @@ extension AppStore {
     /// The official full-precision file of a family, which parentage is measured from.
     func mergeAnchor(_ family: MossFamily) -> ModelItem? {
         library.dits.first { d in
-            d.name.lowercased().hasPrefix("moss_image_\(family.rawValue)")
+            d.isOfficial(family)
                 && ["bf16", "fp16", "fp32"].contains { d.summary.hasSuffix($0) }
         }
     }

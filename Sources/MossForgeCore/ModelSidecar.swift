@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two MOSS-Image DiT families. A finetune or merge belongs to one; a LoRA works with one or both.
+/// The two MOSS-Image DiT families. A finetune belongs to one, a Base + SFT blend to both; a LoRA works with one or both.
 public enum MossFamily: String, Sendable, Codable, CaseIterable, Identifiable, Comparable {
     case sft, base
 
@@ -52,7 +52,7 @@ public struct DistillInfo: Sendable, Codable, Equatable {
 /// Per-file properties the safetensors header can't carry, in `<file>.safetensors.mfmeta.json` (moved
 /// and trashed with the file by `ModelFileOps`). Without one, `inferred` guesses from the filename.
 public struct ModelSidecar: Sendable, Codable, Equatable {
-    /// A DiT's family (one), or the families a LoRA works with.
+    /// A DiT's family (both for a Base + SFT blend), or the families a LoRA works with.
     public var families: [MossFamily] { didSet { families = Array(Set(families)).sorted() } }
     /// Set for a few-step distillation LoRA (shown as a Turbo option, not a normal LoRA).
     public var distill: DistillInfo?
@@ -80,6 +80,15 @@ public struct ModelSidecar: Sendable, Codable, Equatable {
     }
 
     public func supports(_ family: MossFamily) -> Bool { families.contains(family) }
+    public func supports(anyOf other: [MossFamily]) -> Bool { !Set(families).isDisjoint(with: other) }
+
+    /// "SFT", "Base", or "Base + SFT".
+    public var familyLabel: String { families.reversed().map(\.displayName).joined(separator: " + ") }
+
+    /// A merge's families from how far it sits from Base (0) to SFT (1): both in the middle half, else the nearer.
+    public static func families(sftLevel: Double) -> [MossFamily] {
+        (0.25...0.75).contains(sftLevel) ? [.sft, .base] : [sftLevel > 0.5 ? .sft : .base]
+    }
 
     /// The strength slider's span: `strengthRange` when it's valid, else ±2.
     public var sliderRange: SliderRange {
@@ -117,7 +126,7 @@ public struct ModelSidecar: Sendable, Codable, Equatable {
     public static let sliderRangeMetadataKey = "mossforge_slider_range"
 
     /// Defaults from the name: `base` / `sft` pick the family (a LoRA naming neither works with both;
-    /// a DiT naming neither is taken as SFT); `<n>step` or `dmd`/`turbo` marks a distillation LoRA,
+    /// a DiT naming neither is taken as SFT, one naming both as a blend); `<n>step` or `dmd`/`turbo` marks a distillation LoRA,
     /// whose `<stem>-dataspace` + `<stem>-time_embedding` siblings select the data-space route.
     public static func inferred(fileName: String, isLoRA: Bool, siblings: [String]) -> ModelSidecar {
         let stem = (fileName as NSString).deletingPathExtension
@@ -125,7 +134,7 @@ public struct ModelSidecar: Sendable, Codable, Equatable {
         let tokens = Set(name.split { !$0.isLetter && !$0.isNumber }.map(String.init))
         let saysBase = tokens.contains("base"), saysSFT = tokens.contains("sft")
         let families: [MossFamily] =
-            saysBase && !saysSFT ? [.base] : saysSFT && !saysBase ? [.sft] : isLoRA ? [.sft, .base] : [.sft]
+            saysBase && !saysSFT ? [.base] : saysSFT && !saysBase ? [.sft] : isLoRA || saysBase ? [.sft, .base] : [.sft]
         guard isLoRA else { return ModelSidecar(families: families) }
 
         var steps: Int?

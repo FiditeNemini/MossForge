@@ -33,34 +33,48 @@ public struct ModelBundleDownloader: Sendable {
     /// Tries per piece; the wait doubles from `retryDelay`.
     public var attempts = 5
     public var retryDelay: Duration = .seconds(1)
+    /// Files added to the manifest from their authors' repos (none for a `file://` bundle).
+    public var companions: [ModelBundleManifest.Companion]
 
     public init(source: ModelBundleSource, models: URL, policy: NetworkPolicy, transport: (any RangeTransport)? = nil) {
         self.source = source
         self.models = models
         self.policy = policy
+        companions = source.endpoint.isFileURL ? [] : [.editLoRA]
         self.transport = transport ?? (source.endpoint.isFileURL ? FileRangeTransport() : URLSessionRangeTransport())
     }
 
     public func fetchManifest() async throws -> ModelBundleManifest {
         try checkPolicy()
-        if source.endpoint.isFileURL { return try ModelBundleManifest.decode(Data(contentsOf: source.manifestURL)) }
+        if source.endpoint.isFileURL { return try ModelBundleManifest.decode(Data(contentsOf: source.manifestURL)).adding(companions: companions) }
         var request = URLRequest(url: source.manifestURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw EngineError.invalidRequest("\(source.repo) has no \(ModelBundleManifest.fileName) (HTTP \(http.statusCode))")
         }
-        return try ModelBundleManifest.decode(data)
+        return try ModelBundleManifest.decode(data).adding(companions: companions)
     }
 
-    /// On-disk sizes of the manifest's files (absent ones left out).
+    /// On-disk sizes of the manifest's files (absent ones left out). A companion LoRA may already be anywhere under
+    /// `lora/`, under any name (people fetched it by hand before Get Models did), so an exact size there counts.
     public func existingSizes(_ manifest: ModelBundleManifest) -> [String: Int64] {
         var out: [String: Int64] = [:]
         for f in manifest.files {
             let attrs = try? FileManager.default.attributesOfItem(atPath: models.appendingPathComponent(f.path).path)
             if let size = (attrs?[.size] as? NSNumber)?.int64Value { out[f.path] = size }
+            if f.origin != nil, f.path.hasPrefix("lora/"), out[f.path] != f.size, hasLoRA(ofSize: f.size) { out[f.path] = f.size }
         }
         return out
+    }
+
+    private func hasLoRA(ofSize size: Int64) -> Bool {
+        let folder = models.appendingPathComponent("lora").resolvingSymlinksInPath()
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { return false }
+        for case let url as URL in files where url.pathExtension == "safetensors" {
+            if (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == Int(size) { return true }
+        }
+        return false
     }
 
     /// Bytes already fetched toward the groups' pending files (finished pieces of interrupted downloads).
@@ -111,7 +125,7 @@ public struct ModelBundleDownloader: Sendable {
 
     /// One file into `part`: byte ranges in parallel when the server allows (resuming `state`), else one stream.
     private func fetch(_ file: ModelBundleManifest.File, to part: URL, state stateURL: URL, meter: ProgressMeter) async throws {
-        let url = source.url(for: file.path)
+        let url = source.url(for: file)
         let probe = try await transport.probe(url)
         guard probe.size == file.size else {
             throw EngineError.invalidRequest("\(file.path) is \(probe.size) bytes on the server, \(file.size) in the manifest")

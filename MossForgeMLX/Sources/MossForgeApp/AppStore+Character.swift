@@ -202,7 +202,7 @@ extension AppStore {
             }
             let row = characterRows[i]
             let request = try makeRequest(
-                for: characterDraft(for: row, reference: reference), prompt: reference == nil ? row.prompt : CharacterDatasetPlan.referencePrompt(row.prompt))
+                for: try characterDraft(for: row, reference: reference), prompt: reference == nil ? row.prompt : CharacterDatasetPlan.referencePrompt(row.prompt))
             let total = Double(todo.count)
             let result = try await queue.run {
                 if Task.isCancelled { throw EngineError.cancelled }
@@ -234,19 +234,23 @@ extension AppStore {
 
     /// Generate's draft (model, Turbo, sampling, LoRAs) re-aimed at one dataset image: its prompt,
     /// the shot's size and the row's fixed seed. No layout or masks; the photo chosen for the shot, if any, is
-    /// the only reference, with an edit LoRA that restages (Moss-Image-Edit layout preferred).
-    private func characterDraft(for row: CharacterRow, reference: CharacterReferenceChoice?) -> GenerateDraft {
+    /// the only reference, cropped to the shot's ratio (`ReferenceCrop`: another shape stretches the person), with an
+    /// edit LoRA that restages (Moss-Image-Edit layout preferred).
+    private func characterDraft(for row: CharacterRow, reference: CharacterReferenceChoice?) throws -> GenerateDraft {
         var d = draft
         d.prompt = row.prompt
         d.useLayout = false
-        d.references = reference.map { [$0.url] } ?? []
+        let size = row.job.shot.dimensions(pixels: character.pixels)
+        d.references = try reference.map { [try ReferenceCrop.photo($0.url, fitting: size, in: Self.characterReferenceCrops)] } ?? []
         d.editMask = nil
         d.editLayout = nil
         if reference != nil, let lora = characterEditLoRA {
             d.loras.removeAll { editInfo($0.url).isEdit }
             d.loras.append(.init(url: lora, strength: character.referenceStrength(for: row.job.shot)))
         }
-        d.exactSize = row.job.shot.dimensions(pixels: character.pixels)
+        d.exactSize = size
+        // Steps set by hand on Generate stay; the Turbo's own count is raised for body shots.
+        if d.steps == nil, let recipe = turboRecipeSteps { d.steps = row.job.shot.turboSteps(recipe: recipe) }
         d.seed = row.job.seed
         d.lockSeed = true
         return d
@@ -254,10 +258,40 @@ extension AppStore {
 }
 
 extension AppStore {
+    /// The Turbo's own step count, or `nil` without one.
+    private var turboRecipeSteps: Int? { (builtInTurbo ?? activeTurbo?.sidecar.distill)?.steps }
+
+    /// What Generate's settings give every dataset image: "moss_image_sft_bf16 · akhaliq-4step-sft · 4 steps · LoRAs: ink 0.8".
+    /// Edit LoRAs set there are left out: with a photo, Character Studio uses its own.
+    var characterRecipe: String {
+        guard let model = selectedDiT else { return "No model yet." }
+        var steps = "\(draft.steps ?? turboRecipeSteps ?? family.variant.defaults.steps) steps"
+        if draft.steps == nil, let r = turboRecipeSteps, r < CharacterShot.bodyTurboSteps { steps += " (\(CharacterShot.bodyTurboSteps) for body shots)" }
+        let hasPhoto = character.facePhoto != nil || character.bodyPhoto != nil
+        let loras = draft.loras.filter { $0.strength != 0 && !(hasPhoto && editInfo($0.url).isEdit) }
+            .map { "\($0.url.deletingPathExtension().lastPathComponent) \(String(format: "%g", $0.strength))" }
+        return ([model.name, activeTurbo?.name, steps].compactMap { $0 }
+            + [loras.isEmpty ? "no LoRAs" : "LoRAs: \(loras.joined(separator: ", "))"]).joined(separator: " · ")
+    }
+
+    /// Copies of the reference photos cropped to each shot's ratio; the photos themselves are never changed.
+    nonisolated static let characterReferenceCrops = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("MossForge/Character References", isDirectory: true)
+
     /// The edit LoRA Character Studio's reference photos run through: one that restages
-    /// (Moss-Image-Edit layout), else any edit LoRA.
+    /// (Moss-Image-Edit layout), else any edit LoRA but a control one (it reads picture 1 as a map).
     var characterEditLoRA: URL? {
-        editLoRAs.first { editInfo($0).layout == .mossImageEdit } ?? editLoRAs.first
+        let candidates = editLoRAs.filter { editInfo($0).control == nil }
+        return candidates.first { editInfo($0).layout == .mossImageEdit } ?? candidates.first
+    }
+
+    /// Shown when that LoRA was made for the other family than Generate's model.
+    var characterEditLoRANote: String? {
+        guard let lora = characterEditLoRA else { return nil }
+        let made = loraSidecar(lora)
+        guard !made.supports(anyOf: families) else { return nil }
+        return "This LoRA is marked \(made.familyLabel) and Generate's model is marked \(familyLabel). "
+            + "It still runs, but the likeness may be weaker."
     }
 }
 

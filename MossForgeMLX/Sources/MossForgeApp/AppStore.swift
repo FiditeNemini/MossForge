@@ -198,7 +198,8 @@ final class AppStore {
     /// (Generate always names its library model, so the release SFT file isn't required).
     static func makeEngine(_ s: AppSettings) -> MossEngine {
         let dits = (try? FileManager.default.contentsOfDirectory(atPath: s.modelsDirectory.appendingPathComponent("diffusion_models").path)) ?? []
-        if dits.contains(where: { $0.hasSuffix(".safetensors") && !$0.contains("-dataspace") }),
+        let hasDiT = dits.contains { $0.hasSuffix(".safetensors") && !$0.contains("-dataspace") }
+        if hasDiT,
             (try? MossModelPaths.resolve(models: s.modelsDirectory, variant: .sft, overrides: s.overrides, requireDiT: false)) != nil
         {
             var options = MossPipeline.Options()
@@ -206,8 +207,14 @@ final class AppStore {
             return MossEngine(backend: MossBackend(
                 models: s.modelsDirectory, options: options, overrides: s.overrides, residency: MossBackend.residency(for: s.residencyMode)))
         }
-        return MossEngine()
+        let shared: [MossModelLayout.Component] = [.textEncoder, .tokenizer, .vae]
+        return MossEngine(backend: MissingModelsBackend(
+            missing: (hasDiT ? [] : ["a diffusion model"])
+                + shared.filter { MossModelLayout.find($0, in: s.modelsDirectory, overrides: s.overrides) == nil }.map(\.title)))
     }
+
+    /// False until a diffusion model, the text encoder, its tokenizer and the VAE are all there.
+    var hasModels: Bool { !(engine.backend is MissingModelsBackend) }
 
     /// What Settings → Memory means on this Mac (the composition root asks the MLX side).
     var residency: MossResidencyPolicy { MossBackend.residency(for: settings.residencyMode) }
@@ -384,6 +391,13 @@ final class AppStore {
     func stopEditing() {
         editing = nil
         draft.exactSize = nil
+    }
+
+    /// A prompt, or a layout with a caption or a box (an empty caption takes the prompt).
+    var hasSomethingToGenerate: Bool {
+        let hasPrompt = !draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard draft.useLayout else { return hasPrompt }
+        return hasPrompt || !layout.items.isEmpty || !layout.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func generate() {
@@ -770,7 +784,7 @@ final class AppStore {
         // Defaults = `TrainingPreset.fastCharacter` / the Character type (steps re-scale when a dataset is picked).
         var steps = 300
         var rank = 32
-        var learningRate = 4e-4
+        var learningRate = TrainingPreset.fastCharacter.learningRate
         var resolution = 512
         var targets: LoRATargetSet = .attentionAndFFN
         var saveEvery = 100
@@ -808,6 +822,19 @@ final class AppStore {
                 || factorization != p.factorization || resolution != p.resolution
         }
 
+        /// Sliders converge fast: 300 steps at 1e-4 on attention only is the tested default. Only values
+        /// still at the other mode's starting point move, so anything set by hand stays.
+        mutating func modeChanged(from old: TrainingMode, to new: TrainingMode) {
+            let images = TrainDraft(), sliderRate = 1e-4
+            if new == .slider {
+                if steps > 500 { steps = 300 }
+                guard learningRate == images.learningRate, targets == images.targets, rank == images.rank else { return }
+                (learningRate, targets, presetFile) = (sliderRate, .attention, nil)
+            } else if old == .slider, learningRate == sliderRate, targets == .attention, rank == images.rank, presetFile == nil {
+                (learningRate, targets, presetFile) = (images.learningRate, images.targets, images.presetFile)
+            }
+        }
+
         /// Fill the hyperparameters from the type (Custom: the preset's fixed values).
         mutating func applyProfile(imageCount: Int) {
             guard let p = profileSettings(imageCount: imageCount) else { return }
@@ -837,7 +864,8 @@ final class AppStore {
     /// The DiT to train on: the chosen one, else the first Base, else the first.
     var trainBase: ModelItem? {
         library.dits.first { $0.relativePath == trainDraft.model }
-            ?? library.dits.first { $0.sidecar.supports(.base) } ?? library.dits.first
+            ?? library.dits.first { $0.sidecar.families == [.base] } ?? library.dits.first { $0.sidecar.supports(.base) }
+            ?? library.dits.first
     }
 
     /// Where the LoRA lands: `<models>/lora/trained/<name>.safetensors`.
@@ -1076,10 +1104,15 @@ final class AppStore {
     /// The DiT Generate runs: the chosen one, else the first SFT model, else the first.
     var selectedDiT: ModelItem? {
         library.dits.first { $0.relativePath == draft.model }
-            ?? library.dits.first { $0.sidecar.supports(.sft) } ?? library.dits.first
+            ?? library.dits.first { $0.sidecar.families == [.sft] } ?? library.dits.first { $0.sidecar.supports(.sft) }
+            ?? library.dits.first
     }
 
-    var family: MossFamily { selectedDiT?.sidecar.families.first ?? .sft }
+    /// The selected model's families: both for a Base + SFT blend, which takes LoRAs made for either.
+    var families: [MossFamily] { selectedDiT?.sidecar.families ?? [.sft] }
+    var familyLabel: String { selectedDiT?.sidecar.familyLabel ?? MossFamily.sft.displayName }
+    /// The one whose recommended sampling applies.
+    var family: MossFamily { families.first ?? .sft }
 
     /// A Turbo fused into the selected model (its sidecar's recipe), or the user's "already 8-step"
     /// pick for a few-step model without one: no Turbo LoRA is stacked on it.
@@ -1088,7 +1121,7 @@ final class AppStore {
     }
 
     /// Turbo LoRAs that suit the selected model.
-    var turboChoices: [ModelItem] { library.distills(for: family) }
+    var turboChoices: [ModelItem] { library.distills(for: families) }
 
     /// The Turbo LoRA in use, or `nil` when off (or none suits the model).
     var activeTurbo: ModelItem? {
@@ -1131,7 +1164,7 @@ final class AppStore {
     func deleteProfile(_ id: String) { settings.profiles.removeAll { $0.id == id } }
 
     /// Plain LoRAs that suit the selected model.
-    var availableLoRAs: [URL] { library.plainLoRAs(for: family).map(\.url) }
+    var availableLoRAs: [URL] { library.plainLoRAs(for: families).map(\.url) }
 
     /// A library LoRA's properties (default strength, slider range); the filename guess when it isn't listed.
     func loraSidecar(_ url: URL) -> ModelSidecar {

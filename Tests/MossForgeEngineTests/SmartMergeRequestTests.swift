@@ -28,11 +28,14 @@ struct SmartMergeRequestTests {
         #expect(throws: EngineError.self) { try SmartMergeInputs(base: url("base"), sft: url("base"), models: [url("a")]).validate() }
     }
 
-    @Test func theModelTakesTheNearerFamilyAndTheLoRAFitsBoth() {
+    @Test func aBlendIsMarkedBothFamiliesAndTheLoRAFitsBoth() {
         func sidecar(_ p: SmartMergePlan) -> ModelSidecar {
             ModelToolRequest.outputSidecar(source: ModelSidecar(families: [.base]), operation: .smartMerge(p), precision: .bfloat16, sourceName: "base").sidecar
         }
-        #expect(sidecar(plan(level: 0.7)).families == [.sft])
+        // A 48% merge was marked Base only, which hid every SFT LoRA (2026-12-26).
+        #expect(sidecar(plan(level: 0.48)).families == [.sft, .base])
+        #expect(sidecar(plan(level: 0.7)).families == [.sft, .base])
+        #expect(sidecar(plan(level: 0.9)).families == [.sft])
         #expect(sidecar(plan(level: 0.2)).families == [.base])
         let lora = sidecar(plan(level: 0.2, product: .lora(rank: 128)))
         #expect(Set(lora.families) == [.base, .sft] && lora.strength == 1)

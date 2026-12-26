@@ -50,6 +50,13 @@ public enum CharacterShot: String, Sendable, Codable, CaseIterable, Identifiable
     public func dimensions(pixels: Int) -> Dimensions {
         MossDimensions.fit(pixels: pixels, ratio: ratio)
     }
+
+    /// Fewest Turbo steps for shots that show the body: at 4, a standing full-body shot had a third leg on 3 of 4
+    /// seeds; at 6 and at 8, none did (2026-12-26, SFT + akhaliq 4-step + chinoll).
+    public static let bodyTurboSteps = 6
+
+    /// The steps for this shot with a Turbo whose recipe is `recipe` steps.
+    public func turboSteps(recipe: Int) -> Int { ratio == "2:3" ? max(recipe, Self.bodyTurboSteps) : recipe }
 }
 
 /// Which of the character's two optional reference photos an image is made from.
@@ -304,11 +311,12 @@ public enum CharacterDatasetPlan {
     /// With a reference photo (an edit LoRA sees it as picture 1): restage the same person in the
     /// row's shot and keep their identity. Tested 2026-10-27: a Moss-Image-Edit-layout LoRA restages
     /// (portrait → full-body in a park); an ai-toolkit one keeps the reference's framing.
+    /// Names no traits: "freckles" in the old wording put freckles on people without any (every seed tried, 2026-12-26).
     public static func referencePrompt(_ prompt: String) -> String {
         let p = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = p.hasSuffix(".") ? String(p.dropLast()) : p
         return "Show the person from picture 1 in a new photograph: \(body). "
-            + "Keep their face, hairstyle, hair colour, skin, freckles and eye colour exactly the same."
+            + "Keep their face and hair the same."
     }
 
     /// Who the prompts are about when there is a photo but no description. Left empty, the enhancer invents an

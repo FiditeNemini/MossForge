@@ -183,6 +183,8 @@ struct MergeView: View {
                         ContentUnavailableView(
                             "No analysis yet", systemImage: "arrow.triangle.merge",
                             description: Text("Add models and click Analyze. It reads every weight once (about 20 seconds a model); after that, strengths update instantly."))
+                            .frame(maxWidth: .infinity)
+                            .containerRelativeFrame(.vertical) { height, _ in max(200, height - 40) }
                     }
                 }
                 .padding(20)

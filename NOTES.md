@@ -73,8 +73,8 @@
   `comfy_extras/nodes_moss_image.py`; ComfyUI is **GPL-3.0**, so read for semantics only, nothing copied): the four
   `EDIT_FORMATS`, isolated references with per-block cached K/V, the `f_offset` shift, "Picture N:" + ≤ 384² vision
   prompt. Written independently as `MossEditLayout`, `MossDiT.isolatedReferenceKV`, `MossRoPEIndex.referenceSequence`,
-  `MossPipeline.referencePictures`. chinoll/Moss-Image-Edit (weights Apache-2.0; its project code is GPLv3 and was
-  not used) and akhaliq/MOSS-Image-Edit-HQ (Apache-2.0) model cards for formats and settings.
+  `MossPipeline.referencePictures`. chinoll/Moss-Image-Edit (no licence stated for the weights; its project code is
+  GPLv3 and was not used) and akhaliq/MOSS-Image-Edit-HQ (labelled Apache-2.0, but trained on from chinoll's weights) model cards for formats and settings.
 - **LyCORIS LoHa** — `ΔW = (w1_a·w1_b) ⊙ (w2_a·w2_b)·α/r` from the LyCORIS format (comfyanonymous's hires LoRA
   headers), in `MossLoRAKeyMap` (`.hadamard`) and `MossDiT.attachLoRA` / `MossModelTools.fuseLoRA`.
 - **Gradient checkpointing** — MLX Python's `mx.checkpoint` idea (custom function whose VJP recomputes), written

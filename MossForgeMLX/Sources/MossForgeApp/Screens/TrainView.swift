@@ -9,6 +9,7 @@ import Tweakbench
 /// MOSS's recommendation; the text encoder stays frozen). Settings on the left; progress, the loss
 /// curve and the result on the right.
 struct TrainView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @State private var captioning: BatchCaptionJob?
     @State private var enlarged: URL?
@@ -23,9 +24,8 @@ struct TrainView: View {
                         ForEach(TrainingMode.allCases) { Text($0.displayName).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden()
-                    .onChange(of: store.trainDraft.mode) { _, mode in
-                        // Sliders converge fast; 300 steps at 1e-4 is the tested default.
-                        if mode == .slider, store.trainDraft.steps > 500 { store.trainDraft.steps = 300 }
+                    .onChange(of: store.trainDraft.mode) { old, mode in
+                        store.trainDraft.modeChanged(from: old, to: mode)
                     }
                     .tweakable("train.mode")
                     switch store.trainDraft.mode {
@@ -67,7 +67,7 @@ struct TrainView: View {
                 .tweakable("train.dataset.folder")
                 if store.trainDraft.dataset != nil {
                     HStack {
-                        Text("\(samples.count) images · \(samples.count - uncaptioned) captioned")
+                        Text("\(samples.count) image\(samples.count == 1 ? "" : "s") · \(samples.count - uncaptioned) captioned")
                         Spacer()
                         if uncaptioned > 0 {
                             Button("Caption \(uncaptioned) missing…") { captioning = .folder(store.trainDraft.dataset!) }
@@ -165,7 +165,7 @@ struct TrainView: View {
                     let band = profile.recommendedImages
                     Text(n == 0
                         ? "Aim for \(band.lowerBound)–\(band.upperBound) images."
-                        : "\(n) images · aim for \(band.lowerBound)–\(band.upperBound). Steps scale with the dataset "
+                        : "\(n) image\(n == 1 ? "" : "s") · aim for \(band.lowerBound)–\(band.upperBound). Steps scale with the dataset "
                             + "(≈ \(max(1, store.trainDraft.steps / max(n, 1))) epochs).")
                         .font(.caption).foregroundStyle(n > 0 && n < band.lowerBound ? .orange : .secondary)
                     Label(profile.captionTip, systemImage: "text.bubble")
@@ -561,7 +561,7 @@ struct TrainView: View {
             }
             ForEach(Array(ema.enumerated()), id: \.offset) { i, l in
                 LineMark(x: .value("Step", i + 1), y: .value("Average", l))
-                    .foregroundStyle(Color.accentColor).lineStyle(StrokeStyle(lineWidth: 2))
+                    .foregroundStyle(theme.accent).lineStyle(StrokeStyle(lineWidth: 2))
             }
             ForEach(store.trainSampleRows.filter { $0.step > 0 }) { row in
                 RuleMark(x: .value("Checkpoint", row.step))
@@ -634,6 +634,7 @@ private struct SampleThumb: View {
 /// scrollable view — with the same prompt at every checkpoint along the bottom, so the point where
 /// the LoRA stops improving (or starts to overcook) is easy to spot.
 private struct SampleViewer: View {
+    @Environment(\.theme) private var theme
     let url: URL
     let rows: [TrainingSamples.Row]
     let prompts: [String]
@@ -666,7 +667,7 @@ private struct SampleViewer: View {
                     ForEach(column, id: \.self) { u in
                         VStack(spacing: 2) {
                             SampleThumb(url: u).frame(width: 90)
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(u == shown ? Color.accentColor : .clear, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(u == shown ? theme.accent : .clear, lineWidth: 2))
                             Text(TrainingSamples.parse(u).map { $0.step == 0 ? "before" : "\($0.step)" } ?? "").font(.caption2.monospacedDigit())
                         }
                         .onTapGesture { current = u }

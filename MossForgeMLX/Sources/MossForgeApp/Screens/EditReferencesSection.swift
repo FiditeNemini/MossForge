@@ -75,7 +75,7 @@ struct EditReferencesSection: View {
                 }
             }
             .frame(width: Self.side, height: Self.side)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: targeted == index ? 2 : 0))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accent, lineWidth: targeted == index ? 2 : 0))
             .contentShape(Rectangle())
             .onTapGesture { choose(replacing: url == nil ? nil : index) }
             .dropDestination(for: URL.self) { urls, _ in

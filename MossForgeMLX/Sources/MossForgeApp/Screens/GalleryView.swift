@@ -8,6 +8,7 @@ import Tweakbench
 /// can be grouped into collections (tags in the sidecar), captioned in batches, exported as a
 /// kohya / ai-toolkit dataset, upscaled and trashed.
 struct GalleryView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @State private var upscaling: URL?
     @State private var exporting: DatasetExportJob?
@@ -90,7 +91,7 @@ struct GalleryView: View {
             }
             .font(.caption.weight(.medium))
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(Capsule().fill(active ? Color.accentColor : Color.secondary.opacity(0.15)))
+            .background(Capsule().fill(active ? theme.accent : Color.secondary.opacity(0.15)))
             .foregroundStyle(active ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
@@ -113,11 +114,11 @@ struct GalleryView: View {
                 ForEach(store.visibleGallery, id: \.self) { url in
                     let isSelected = store.gallerySelection.selected.contains(url)
                     Thumbnail(url: url)
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isSelected ? theme.accent : .clear, lineWidth: 3))
                         .overlay(alignment: .topTrailing) {
                             if isSelected && store.gallerySelection.selected.count > 1 {
                                 Image(systemName: "checkmark.circle.fill").font(.title3)
-                                    .foregroundStyle(.white, Color.accentColor).padding(6)
+                                    .foregroundStyle(.white, theme.accent).padding(6)
                             }
                         }
                         .overlay(alignment: .bottomLeading) {
@@ -340,7 +341,7 @@ struct GalleryView: View {
                 }
                 .font(.caption)
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                .background(Capsule().fill(theme.accent.opacity(0.18)))
             }
             collectionMenu([url]).menuStyle(.borderlessButton).fixedSize().font(.caption)
         }

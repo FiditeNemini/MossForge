@@ -9,7 +9,7 @@ extension AppStore {
     /// Installed control LoRAs, one per kind (the first file found), in `MossControlKind` order.
     var controlLoRAs: [(kind: MossControlKind, url: URL)] {
         var seen: [MossControlKind: URL] = [:]
-        for url in availableLoRAs { if let k = editInfo(url).control, seen[k] == nil { seen[k] = url } }
+        for url in editLoRAs { if let k = editInfo(url).control, seen[k] == nil { seen[k] = url } }
         return MossControlKind.allCases.compactMap { k in seen[k].map { (k, $0) } }
     }
 

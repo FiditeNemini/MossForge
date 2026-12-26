@@ -132,6 +132,7 @@ private struct AskView: View {
 }
 
 private struct TurnView: View {
+    @Environment(\.theme) private var theme
     let turn: HelpTurn
     @State private var open: HelpChunk?
 
@@ -142,7 +143,7 @@ private struct TurnView: View {
                 Text(turn.question)
                     .textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.18)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(theme.accent.opacity(0.18)))
             }
             if turn.offline {
                 Text(turn.sources.isEmpty ? "No documentation matched — try other words." : "The closest documentation:")

@@ -44,6 +44,32 @@ import Testing
         #expect(try await downloader.download(groups: ["essentials"], manifest: manifest).isEmpty)  // all present
     }
 
+    /// A companion file is fetched from its author's repo, and a copy kept elsewhere in `lora/` counts as installed.
+    @Test func companionsComeFromTheirOwnRepo() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try publish(["vae/v.safetensors": "vae bytes"])
+        let author = root.appendingPathComponent("hub/author/Edit/resolve/abc/adapter.safetensors")
+        try FileManager.default.createDirectory(at: author.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("edit lora".utf8).write(to: author)
+        let path = "lora/author/edit.safetensors"
+        var d = downloader
+        d.companions = [
+            .init(
+                group: .init(id: "edit-lora", title: "Edit", summary: "", default: true, size: 9),
+                file: .init(
+                    path: path, group: "edit-lora", size: 9, sha256: try ModelBundleDownloader.sha256(of: author),
+                    origin: .init(repo: "author/Edit", revision: "abc", path: "adapter.safetensors")))
+        ]
+        let manifest = try await d.fetchManifest()
+        #expect(try await d.download(groups: manifest.defaultGroups, manifest: manifest) == ["vae/v.safetensors", path])
+        #expect(try String(contentsOf: models.appendingPathComponent(path), encoding: .utf8) == "edit lora")
+
+        let moved = models.appendingPathComponent("lora/author/My Folder/renamed.safetensors")
+        try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: models.appendingPathComponent(path), to: moved)
+        #expect(manifest.pending(groups: ["edit-lora"], existingSizes: d.existingSizes(manifest)).isEmpty)
+    }
+
     @Test func aBadChecksumLeavesNothingBehind() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let manifest = try publish(["vae/v.safetensors": "vae bytes"], checksums: ["vae/v.safetensors": String(repeating: "0", count: 64)])

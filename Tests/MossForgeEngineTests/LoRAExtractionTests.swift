@@ -165,5 +165,15 @@ struct LoRAExtractionTests {
         let few = [source, item("Kromoss-BASE-BF16", .base), item("moss_image_sft_bf16", .sft)]
         #expect(MossLoRAExtraction.defaultParent(for: source.url, family: .base, among: few)?.name == "Kromoss-BASE-BF16")
         #expect(MossLoRAExtraction.defaultParent(for: source.url, family: .base, among: [source]) == nil)
+        // A Turbo fused into the official file keeps its prefix (and sorts first) but isn't the official model.
+        let fused = item("moss_image_base_akhaliq-4step_bf16", .base), official = item("moss_image_base_bf16", .base)
+        #expect(MossLoRAExtraction.defaultParent(for: source.url, family: .base, among: [fused, official])?.name == "moss_image_base_bf16")
+        #expect(official.isOfficial(.base) && !official.isOfficial(.sft) && !fused.isOfficial(.base))
+        #expect(item("moss_image_base_int8_convrot", .base).isOfficial(.base))
+        // A blend counts as Base too, but only when no pure Base model is there.
+        var blend = item("A-blend", .base)
+        blend.sidecar.families = [.base, .sft]
+        #expect(MossLoRAExtraction.defaultParent(for: source.url, family: .base, among: [blend] + few)?.name == "Kromoss-BASE-BF16")
+        #expect(MossLoRAExtraction.defaultParent(for: source.url, family: .base, among: [blend])?.name == "A-blend")
     }
 }

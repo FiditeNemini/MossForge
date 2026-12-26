@@ -302,7 +302,12 @@ helpers; the mask is resampled when the output size changes. Character Studio's 
 reference per row through `AppStore.characterEditLoRA` (Moss-Image-Edit layout first) with
 `CharacterDatasetPlan.referencePrompt`. `CharacterReferencePhotos.choice(for:)` (Core, tested) picks it: the face or the
 body photo by `CharacterShot.preferredReference`, else the only one set. The draft saves the face photo under the old
-single photo's `referencePhoto` key, so earlier drafts load into the face slot.
+single photo's `referencePhoto` key, so earlier drafts load into the face slot. `ReferenceCrop.photo` (Engine, tested)
+crops a copy to the shot's ratio around the largest face, in Application Support/MossForge/Character References: a square
+photo gave 2:3 faces ~8% longer than the same photo cropped to 2:3 (chinoll, SFT + akhaliq 4-step, 2 seeds).
+
+**No models.** `AppStore.makeEngine` injects `MissingModelsBackend` (throws `EngineError.modelsMissing`, naming the files)
+until a DiT, text encoder, tokenizer and VAE are present. `StubBackend` is for tests and previews only in the app.
 
 **Find region (edit grounding).** `MossEngine.findRegion(RegionRequest)`: `CaptionGrounding.target(fromInstruction:)`
 strips the edit verb → `ground(GroundingRequest)` (capability `.grounding`, `RegionGrounding`) → `CaptionGrounding.pick`

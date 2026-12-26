@@ -22,6 +22,9 @@ struct ModelSidecarTests {
         let dit = ModelSidecar.inferred(fileName: "moss_image_base_bf16.safetensors", isLoRA: false, siblings: [])
         #expect(dit.families == [.base] && dit.distill == nil)
         #expect(ModelSidecar.inferred(fileName: "my_finetune.safetensors", isLoRA: false, siblings: []).families == [.sft])
+        // A DiT naming both is a blend.
+        let mix = ModelSidecar.inferred(fileName: "Genesis-BF16-25Steps-BASE-SFT-MIX.safetensors", isLoRA: false, siblings: [])
+        #expect(mix.families == [.sft, .base] && mix.familyLabel == "Base + SFT" && dit.familyLabel == "Base")
     }
 
     @Test func siblingAdaptersMeanTheDataSpaceRoute() {

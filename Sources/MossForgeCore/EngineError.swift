@@ -18,6 +18,8 @@ public enum EngineError: Error, Sendable, CustomStringConvertible {
     case backendFailure(String)
     /// A download needs network access, which the local-first policy has off.
     case networkAccessDisabled(String)
+    /// The models this needs aren't in the models folder; the message names them.
+    case modelsMissing(String)
 
     public var description: String {
         switch self {
@@ -34,7 +36,7 @@ public enum EngineError: Error, Sendable, CustomStringConvertible {
             "Operation cancelled"
         case .backendFailure(let reason):
             "Backend failure: \(reason)"
-        case .networkAccessDisabled(let message):
+        case .networkAccessDisabled(let message), .modelsMissing(let message):
             message
         }
     }

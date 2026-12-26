@@ -154,7 +154,7 @@ public struct ModelToolRequest: Sendable, Equatable {
         case .smartMerge(let plan):
             switch plan.product {
             case .model:
-                out = ModelSidecar(families: [plan.sftLevel >= 0.5 ? .sft : .base])
+                out = ModelSidecar(families: ModelSidecar.families(sftLevel: plan.sftLevel))
                 what = String(format: "Smart merge at %.0f%% SFT: ", 100 * plan.sftLevel) + plan.summary + ", \(precision.rawValue)."
             case .lora(let rank):
                 out = ModelSidecar(families: [.base, .sft], strength: 1)

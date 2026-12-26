@@ -11,7 +11,10 @@
 Hugging Face repo laid out as `models/` with a checksummed manifest (default
 [FiditeNemini/MossForge](https://huggingface.co/FiditeNemini/MossForge); change it in Settings → Folders → Model
 bundle). **Essentials** (15.5 GB: the 4-step Turbo SFT model — SFT with akhaliq's 4-step LoRA built in, int8·convrot —
-plus the Qwen3.5 encoder + tokenizer and FLUX.2 VAE) is enough to generate; SFT bf16, Base bf16, the akhaliq
+plus the Qwen3.5 encoder + tokenizer and FLUX.2 VAE) is enough to generate. The **Edit LoRA** (297 MB, also ticked by
+default) is what reference photos in Character Studio and Generate → Edit run through; it comes straight from its
+author's page, [chinoll/Moss-Image-Edit](https://huggingface.co/chinoll/Moss-Image-Edit), which states no licence for
+it, so check with the author before using it commercially. A copy already anywhere under `models/lora` counts as installed. SFT bf16, Base bf16, the akhaliq
 4-step and lodestones 8-step (`lora_latest`) LoRAs for SFT, and lodestones' Base Turbo are optional groups. Downloads need network access
 (Settings → General → Network & server), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
 8 connections at once (several times faster than one stream on most connections), and the progress line shows
@@ -155,7 +158,7 @@ grouped by folder. Click a folder to collapse or expand it; drag its header onto
 list's: nothing moves on disk. The **search box** (⌘F, Esc clears) shows only matching files and their folders. It
 looks in names, folders, families, Turbo steps, precision and notes; every word must match, `*` stands for any text
 and `?` for one character (`turbo*sft`). The
-inspector edits the selected file's properties — a DiT's family; a LoRA's families (SFT / Base / both), whether
+inspector edits the selected file's properties — a DiT's family (*Base + SFT* for a blend of the two, which is offered LoRAs made for either); a LoRA's families (SFT / Base / both), whether
 it's a Turbo LoRA and its recipe (steps, sampler, adapter files), default strength, slider range, source and notes — saved in a
 `.mfmeta.json` sidecar beside it, and renames it, moves it to another subfolder (sidecar and adapters follow),
 reveals it or moves it to the Trash. The toolbar has **Get Models…**, **Import…** and **Rescan**; **Import…** takes a DiT, a LoRA (moved by default, or copied), an all-in-one
@@ -249,8 +252,10 @@ description, both optional: a **Face photo** for the close-up, head & shoulders 
 for the knee-up, full-body and action shots, which need the build a close-up can't show. Each image uses one photo,
 never a blend of the two; with only one set, every shot uses that one. Until an image is made its row says which photo
 it will use, and its JSON sidecar records it afterwards (`character.reference`: `face` or `body`, and
-`reference_photo`). The photo is restaged through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit is
-preferred because it restages; Edit-HQ mostly returns the photo itself.
+`reference_photo`). The photo is restaged through an installed edit LoRA as "picture 1" — chinoll/Moss-Image-Edit (in Get Models) is
+preferred because it restages; Edit-HQ mostly returns the photo itself. It can sit in any folder under `models/lora`,
+and the page looks again when you open it or come back to the app. An edit LoRA marked SFT is also used with a Base
+model (and the other way round); a note under the photos says when they differ.
 
 **Strength** is that LoRA's weight. **Auto** (the default) uses 1.0, and 0.9 for action shots, where 1.0 can leave a
 ghost of the photo's arms. Below about 0.9 the face and hair become someone else's. At 1.0 the angle, clothes and scene
@@ -279,6 +284,11 @@ Take both photos in one session, with the same soft, even light, a plain light g
 - **Avoid:** busy backgrounds, tables, chairs and other people; sunglasses and hats; logos; hard shadows; wide-angle
   close-ups; strong filters. Whatever is in the photo can turn up in the dataset: a café portrait put its table, glass and
   jacket into almost every close shot, and a street behind a body photo replaced the beach the row asked for.
+- **Any shape will do.** Each image uses a copy of the photo cropped around the face to that shot's shape (square or 2:3);
+  a photo of another shape made faces longer or wider. Leave some space around the head so there is room to crop. Your
+  photo isn't changed.
+- **Model and steps come from Generate.** Output names the model, Turbo, steps and LoRAs in use. Waist-up and wider shots
+  use at least 6 Turbo steps, because 4 often gave a standing figure a third leg; a step count you set on Generate is kept.
 - **In the rows, name clothes and a place** ("running clothes, on a windy beach"). Rows that don't tend to repeat the
   photo's outfit and pose, and action shots can then show extra arms: check hands before you export.
 - **Only have a busy photo?** Crop it to the head and shoulders first. That removed the café, and the background no

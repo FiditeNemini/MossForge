@@ -61,6 +61,9 @@ for the same picture from other runs and ↑ ↓ for the other pictures.
 now. The name and file choices are the same ones as in the Export section. The source models must still be where they
 were. Merges rendered before 0.2.26 didn't keep their exact ratios, so their button is off: render them again.
 
+A merge exported between 25% and 75% SFT is marked **Base + SFT**, so Generate and Character Studio offer it LoRAs
+made for either. Merges exported before this were marked with the nearer one: change **Family** in the Models inspector.
+
 Test images live in `~/Library/Application Support/MossForge/merge-tests`, not in the Gallery.
 
 ## The LoRA

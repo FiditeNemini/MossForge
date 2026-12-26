@@ -15,6 +15,7 @@ import Tweakbench
 struct CharacterStudioView: View {
     @Environment(AppStore.self) private var store
     @State private var upscaling: URL?
+    @State private var gettingModels = false
 
     var body: some View {
         @Bindable var store = store
@@ -24,7 +25,11 @@ struct CharacterStudioView: View {
             results.frame(maxWidth: .infinity, maxHeight: .infinity).tweakable("character.results")
         }
         .sheet(item: $upscaling) { UpscaleSheet(url: $0) }
+        .sheet(isPresented: $gettingModels) { ModelSetupSheet() }
         .sheet(item: $store.characterExport) { DatasetExportSheet(job: $0) }
+        // An edit LoRA added in Finder shows up on opening the page or coming back to the app.
+        .onAppear { store.refreshLibrary() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLibrary() }
     }
 
     // MARK: Form
@@ -69,8 +74,9 @@ struct CharacterStudioView: View {
 
                 GroupBox {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("One row per framing. Each row is enhanced into \(store.character.variations) prompts, "
-                            + "each from a different camera angle, then rendered with its own seed. Vary outfits "
+                        Text("One row per framing. Each row is enhanced into "
+                            + (store.character.variations == 1 ? "one prompt" : "\(store.character.variations) prompts, each from a different camera angle")
+                            + ", then rendered with its own seed. Vary outfits "
                             + "and settings across rows so the LoRA learns the person, not the clothes.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         ForEach($store.character.seeds) { $seed in
@@ -114,8 +120,15 @@ struct CharacterStudioView: View {
                         .pickerStyle(.segmented)
                         .tweakable("character.output.size")
                         Text("Close shots are 1:1, body and action shots 2:3. Full-body faces are small: 1.5–2 MP keeps "
-                            + "them sharper (slower). Model, Turbo, sampling and style LoRAs come from Generate.")
+                            + "them sharper (slower).")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("From Generate").font(.caption.weight(.semibold))
+                            Text(store.characterRecipe).font(.caption).foregroundStyle(.secondary)
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .help("The model, Turbo, steps and LoRAs set on the Generate page. Change them there.")
+                        .tweakable("character.output.recipe")
                     }
                 } label: { Label("Output", systemImage: "photo.stack") }
                 .tweakable("character.output")
@@ -130,7 +143,7 @@ struct CharacterStudioView: View {
         let n = store.character.plannedCount
         let keep = CharacterDatasetPlan.recommendedKeep
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(n) images planned").font(.headline)
+            Text("\(n) image\(n == 1 ? "" : "s") planned").font(.headline)
             Text("Character LoRAs train best on about \(keep.lowerBound)–\(keep.upperBound) varied images "
                 + "(15 at the least). Generate a few more than that and keep the ones that look most alike.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -161,7 +174,7 @@ struct CharacterStudioView: View {
                     .keyboardShortcut(.return, modifiers: [.command])
             }
         }
-        .disabled(store.character.plannedCount == 0 || (!store.characterRunning && store.isGenerating))
+        .disabled(!store.hasModels || store.character.plannedCount == 0 || (!store.characterRunning && store.isGenerating))
     }
 
     private var generateLabel: String {
@@ -193,7 +206,9 @@ struct CharacterStudioView: View {
             if rows.isEmpty {
                 ContentUnavailableView(
                     "No dataset yet", systemImage: "person.2.crop.square.stack",
-                    description: Text("Write Prompts to preview them, or Build to write and render in one go."))
+                    description: Text(store.hasModels
+                        ? "Write Prompts to preview them, or Build to write and render in one go."
+                        : "Models are missing. Use Get Models on the Models page first."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -291,6 +306,10 @@ extension CharacterStudioView {
                     : "With one photo, every image restages it")
                     + " through \(lora.deletingPathExtension().lastPathComponent); captions stay the row prompts.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let note = store.characterEditLoRANote {
+                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .tweakable("character.reference.familyNote")
+                }
                 HStack(spacing: 6) {
                     Text("Strength").font(.caption).foregroundStyle(.secondary)
                     Slider(value: Binding(get: { store.character.referenceStrength ?? 1 }, set: { store.character.referenceStrength = $0 }),
@@ -309,8 +328,10 @@ extension CharacterStudioView {
                     }
                 }
             } else {
-                Label("Needs an edit LoRA in models/lora — chinoll/Moss-Image-Edit restages people best.", systemImage: "exclamationmark.triangle")
+                Label("Reference photos need an edit LoRA. Get Models has one.", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Button("Get Models…") { gettingModels = true }.controlSize(.small)
+                    .tweakable("character.reference.getModels")
             }
         }
     }
