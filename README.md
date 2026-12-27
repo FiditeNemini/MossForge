@@ -4,6 +4,8 @@ A native macOS studio for **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)
 Apache-2.0 5B text-to-image model with long bilingual text rendering and JSON layout control. It runs
 entirely on your Mac through [MLX](https://github.com/ml-explore/mlx-swift), with no cloud inference.
 
+You can download a ready to run DMG from the [Releases](https://github.com/FiditeNemini/MossForge/releases) page.
+
 ![Generate: a travel poster with its title, tagline and timetable spelled exactly as typed](docs/assets/readme-generate.png)
 
 *Type the words in quotes and MOSS-Image renders them. This poster took 4 Turbo steps.*
