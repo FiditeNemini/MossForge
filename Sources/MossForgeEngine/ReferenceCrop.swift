@@ -49,7 +49,10 @@ public enum ReferenceCrop {
     static func face(in image: CGImage) -> CGPoint? {
         let request = VNDetectFaceRectanglesRequest()
         try? VNImageRequestHandler(cgImage: image).perform([request])
-        guard let box = request.results?.map(\.boundingBox).max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
-        return CGPoint(x: box.midX * CGFloat(image.width), y: (1 - box.midY) * CGFloat(image.height))
+        func area(_ r: CGRect) -> CGFloat { r.width * r.height }
+        guard let box = request.results?.map(\.boundingBox).max(by: { area($0) < area($1) }) else { return nil }
+        let x: CGFloat = box.midX * CGFloat(image.width)
+        let y: CGFloat = (1 - box.midY) * CGFloat(image.height)
+        return CGPoint(x: x, y: y)
     }
 }

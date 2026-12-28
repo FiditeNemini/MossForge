@@ -15,7 +15,11 @@ struct PipelineSigmaTests {
         for (i, v) in expected { #expect(abs(s[i] - v) < 1e-9, "σ[\(i)] = \(s[i]), expected \(v)") }
         #expect(zip(s, s.dropFirst()).allSatisfy { $0 > $1 })
         // Every evaluated σ sits on the 1000-step training grid.
-        #expect(s.dropLast().allSatisfy { abs($0 * 1000 - ($0 * 1000).rounded()) < 1e-6 })
+        func onGrid(_ sigma: Double) -> Bool {
+            let t: Double = sigma * 1000
+            return abs(t - t.rounded()) < 1e-6
+        }
+        #expect(s.dropLast().allSatisfy(onGrid))
     }
 
     @Test func otherShiftsAndDedupe() {

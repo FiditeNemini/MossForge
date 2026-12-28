@@ -25,10 +25,17 @@ import Testing
 
     @Test func chatIsSystemUserImageThenTheTeacherForcedReply() {
         let chat = WeVisOneSegmentation.chat(imageTokens: 2, phrase: "cat", boxes: [GroundingBox(x1: 1, y1: 2, x2: 3, y2: 4)])
-        #expect(chat == "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\n"
-            + "<|vision_start|><|image_pad|><|image_pad|><|vision_end|>"
-            + "Locate the instances that match the following description and provide the alpha mattes: cat.<|im_end|>\n"
-            + "<|im_start|>assistant\n<ref>cat</ref><box><1><2><3><4><OBJ></box><|im_end|>\n")
+        let expected = """
+            <|im_start|>system
+            You are a helpful assistant.<|im_end|>
+            <|im_start|>user
+            <|vision_start|><|image_pad|><|image_pad|><|vision_end|>\
+            Locate the instances that match the following description and provide the alpha mattes: cat.<|im_end|>
+            <|im_start|>assistant
+            <ref>cat</ref><box><1><2><3><4><OBJ></box><|im_end|>
+
+            """
+        #expect(chat == expected)
     }
 
     @Test func boxesAreNormalisedXYXY() {

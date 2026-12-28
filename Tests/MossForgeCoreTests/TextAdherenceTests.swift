@@ -38,7 +38,10 @@ struct TextAdherenceTests {
     @Test func theLettersColourIsReadNotTheBackgrounds() {
         // 20 × 10: a cream field, red letters inside, none touching the edge.
         let cream = RGB(245, 238, 220), red = RGB(214, 32, 38)
-        let pixels = (0..<200).map { i in (3..<17).contains(i % 20) && (3..<7).contains(i / 20) && i % 3 != 0 ? red : cream }
+        let pixels = (0..<200).map { (i: Int) -> RGB in
+            let inside = (3..<17).contains(i % 20) && (3..<7).contains(i / 20)
+            return inside && i % 3 != 0 ? red : cream
+        }
         let got = TextColour.letters(pixels: pixels, width: 20)!
         #expect(TextColour.score(got, wanted: red) == 100)
         #expect(TextColour.score(got, wanted: cream) == 0 && TextColour.score(got, wanted: RGB(20, 110, 70)) == 0)

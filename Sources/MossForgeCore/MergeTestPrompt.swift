@@ -17,68 +17,86 @@ public struct MergeTestPrompt: Sendable, Identifiable, Equatable {
     /// Added later, to separate models that all do well on the first four.
     public var hard = false
 
-    public static let suite: [MergeTestPrompt] = [
-        MergeTestPrompt(id: "cover_layout", title: "Cover, placed text", prompt: coverLayout, expected: coverText.map(\.text), seed: 42),
-        MergeTestPrompt(
-            id: "cover_prose", title: "Cover, described text",
-            prompt: "A photograph of a men's fashion magazine cover. The masthead reads \"MERIDIAN\" in large black serif letters across "
-                + "the top. Under it, small capitals read \"THE CRAFT ISSUE\". On the left, a cover line reads \"Hands That Build\" and "
-                + "below it \"12 Makers to Watch\". At the bottom right, small text reads \"OCTOBER 2026\". The cover portrait is a "
-                + "seventy-year-old Black man with a short grey beard, deep wrinkles, visible pores and catchlights in his eyes, wearing "
-                + "a navy work jacket against a pale grey studio background. Sharp editorial photography, 85mm lens.",
-            expected: ["MERIDIAN", "THE CRAFT ISSUE", "Hands That Build", "12 Makers to Watch", "OCTOBER 2026"], seed: 43),
-        MergeTestPrompt(
-            id: "skin", title: "Skin close-up",
-            prompt: "Extreme close-up beauty photograph of a young woman's face with no makeup, natural skin texture with visible "
-                + "pores, tiny blemishes, peach fuzz and light freckles, slightly chapped lips, individual eyelashes in focus, soft "
-                + "daylight from the left, 100mm macro lens, unretouched.",
-            expected: [], seed: 44),
-        MergeTestPrompt(
-            id: "candid", title: "Street scene",
-            prompt: "Candid full-body street photograph of two friends in their sixties laughing outside a shop, one holding a paper "
-                + "coffee cup with both hands, the other pointing. The shop sign above the door reads \"BAKERY\" and a small sign in "
-                + "the window reads \"OPEN\". Overcast light, 35mm documentary photography, natural colours, realistic hands.",
-            expected: ["BAKERY", "OPEN"], seed: 45),
-        hard("poster", "Poster, placed type", posterLayout, posterText.map { t in
-            TextTarget(t.text, in: .init(x: Double(t.x) / 896, y: Double(t.y) / 1152, w: Double(t.w) / 896, h: Double(t.h) / 1152), colour: t.colour, style: t.style)
-        }, seed: 46),
-        hard("menu", "Chalkboard menu",
-            "Straight-on photograph of a cafe chalkboard menu that fills the frame. At the top centre, large yellow hand-drawn block "
-                + "capitals read \"TODAY'S SPECIALS\". Down the left side, in white chalk handwriting, three dishes one under another: "
-                + "\"Smoked Trout Toast\", \"Wild Mushroom Soup\" and \"Pear & Almond Tart\". Down the right side, level with each dish, "
-                + "its price in pink chalk numerals: \"$18.50\", \"$12.25\" and \"$9.75\". At the bottom centre, small light blue slanted "
-                + "script reads \"Ask about our oat milk\". Nothing else is written on the board.",
-            [
-                TextTarget("TODAY'S SPECIALS", in: .init(x: 0.25, y: 0, w: 0.5, h: 0.3), colour: .yellow, style: "large hand-drawn block capitals"),
-                TextTarget("Smoked Trout Toast", in: .init(x: 0, y: 0.2, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
-                TextTarget("Wild Mushroom Soup", in: .init(x: 0, y: 0.35, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
-                TextTarget("Pear & Almond Tart", in: .init(x: 0, y: 0.5, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
-                TextTarget("$18.50", in: .init(x: 0.6, y: 0.2, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
-                TextTarget("$12.25", in: .init(x: 0.6, y: 0.35, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
-                TextTarget("$9.75", in: .init(x: 0.6, y: 0.5, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
-                TextTarget("Ask about our oat milk", in: .init(x: 0.25, y: 0.75, w: 0.5, h: 0.25), colour: .lightBlue, style: "small slanted script"),
-            ], seed: 47),
-        hard("bottles", "Three labels",
-            "Studio product photograph of three glass bottles standing in a row on a pale stone shelf, evenly spaced, soft daylight. The "
-                + "left bottle is dark green, printed with \"SAGE\" in thin white sans-serif capitals and \"No. 08\" below it in small white "
-                + "numerals. The middle bottle is amber with a cream paper label reading \"Honey & Smoke\" in black italic serif letters. The "
-                + "right bottle is cobalt blue, printed with \"TIDE\" in bold yellow stencil capitals and \"250 ml\" below it in small white "
-                + "sans-serif letters. No other text.",
-            [
-                TextTarget("SAGE", in: .init(x: 0, y: 0.2, w: 0.36, h: 0.7), colour: .white, style: "thin sans-serif capitals"),
-                TextTarget("No. 08", in: .init(x: 0, y: 0.2, w: 0.36, h: 0.75), colour: .white, style: "small numerals under SAGE"),
-                TextTarget("Honey & Smoke", in: .init(x: 0.33, y: 0.2, w: 0.34, h: 0.7), colour: .black, style: "italic serif on a cream label"),
-                TextTarget("TIDE", in: .init(x: 0.64, y: 0.2, w: 0.36, h: 0.7), colour: .yellow, style: "bold stencil capitals"),
-                TextTarget("250 ml", in: .init(x: 0.64, y: 0.2, w: 0.36, h: 0.75), colour: .white, style: "small sans-serif under TIDE"),
-            ], seed: 48),
-        // Ages and ethnicities are named: models learn them from captions, so a prompt that leaves them out tests nothing.
-        hard("people", "Four named people",
-            "Photograph of four friends posing together in a garden, everyone's face clearly visible. Seated at the front left is a "
-                + "75-year-old Japanese man in a grey cardigan. Seated at the front right is a 30-year-old Nigerian woman in a yellow dress. "
-                + "Standing behind them on the left is a 50-year-old Samoan man in a white shirt. Standing behind them on the right is a "
-                + "20-year-old Irish woman with long red hair in a green jumper. Soft overcast light, natural skin texture, 50mm lens.",
-            [], seed: 49),
-    ]
+    public static let suite: [MergeTestPrompt] = [cover, coverProse, skin, candid, poster, menu, bottles, people]
+
+    // One constant per image, prompts without `+`: as a single array literal, Swift 6.2 gave up type-checking it.
+    private static let cover = MergeTestPrompt(id: "cover_layout", title: "Cover, placed text", prompt: coverLayout, expected: coverText.map(\.text), seed: 42)
+
+    private static let coverProse = MergeTestPrompt(
+        id: "cover_prose", title: "Cover, described text",
+        prompt: """
+        A photograph of a men's fashion magazine cover. The masthead reads "MERIDIAN" in large black serif letters across \
+        the top. Under it, small capitals read "THE CRAFT ISSUE". On the left, a cover line reads "Hands That Build" and \
+        below it "12 Makers to Watch". At the bottom right, small text reads "OCTOBER 2026". The cover portrait is a \
+        seventy-year-old Black man with a short grey beard, deep wrinkles, visible pores and catchlights in his eyes, wearing \
+        a navy work jacket against a pale grey studio background. Sharp editorial photography, 85mm lens.
+        """,
+        expected: ["MERIDIAN", "THE CRAFT ISSUE", "Hands That Build", "12 Makers to Watch", "OCTOBER 2026"], seed: 43)
+
+    private static let skin = MergeTestPrompt(
+        id: "skin", title: "Skin close-up",
+        prompt: """
+        Extreme close-up beauty photograph of a young woman's face with no makeup, natural skin texture with visible \
+        pores, tiny blemishes, peach fuzz and light freckles, slightly chapped lips, individual eyelashes in focus, soft \
+        daylight from the left, 100mm macro lens, unretouched.
+        """,
+        expected: [], seed: 44)
+
+    private static let candid = MergeTestPrompt(
+        id: "candid", title: "Street scene",
+        prompt: """
+        Candid full-body street photograph of two friends in their sixties laughing outside a shop, one holding a paper \
+        coffee cup with both hands, the other pointing. The shop sign above the door reads "BAKERY" and a small sign in \
+        the window reads "OPEN". Overcast light, 35mm documentary photography, natural colours, realistic hands.
+        """,
+        expected: ["BAKERY", "OPEN"], seed: 45)
+
+    private static let poster: MergeTestPrompt = hard("poster", "Poster, placed type", posterLayout, posterText.map(posterTarget), seed: 46)
+
+    private static let menu: MergeTestPrompt = hard("menu", "Chalkboard menu",
+        """
+        Straight-on photograph of a cafe chalkboard menu that fills the frame. At the top centre, large yellow hand-drawn block \
+        capitals read "TODAY'S SPECIALS". Down the left side, in white chalk handwriting, three dishes one under another: \
+        "Smoked Trout Toast", "Wild Mushroom Soup" and "Pear & Almond Tart". Down the right side, level with each dish, \
+        its price in pink chalk numerals: "$18.50", "$12.25" and "$9.75". At the bottom centre, small light blue slanted \
+        script reads "Ask about our oat milk". Nothing else is written on the board.
+        """,
+        [
+            TextTarget("TODAY'S SPECIALS", in: .init(x: 0.25, y: 0, w: 0.5, h: 0.3), colour: .yellow, style: "large hand-drawn block capitals"),
+            TextTarget("Smoked Trout Toast", in: .init(x: 0, y: 0.2, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
+            TextTarget("Wild Mushroom Soup", in: .init(x: 0, y: 0.35, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
+            TextTarget("Pear & Almond Tart", in: .init(x: 0, y: 0.5, w: 0.55, h: 0.3), colour: .white, style: "chalk handwriting"),
+            TextTarget("$18.50", in: .init(x: 0.6, y: 0.2, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
+            TextTarget("$12.25", in: .init(x: 0.6, y: 0.35, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
+            TextTarget("$9.75", in: .init(x: 0.6, y: 0.5, w: 0.4, h: 0.3), colour: .pink, style: "chalk numerals"),
+            TextTarget("Ask about our oat milk", in: .init(x: 0.25, y: 0.75, w: 0.5, h: 0.25), colour: .lightBlue, style: "small slanted script"),
+        ], seed: 47)
+
+    private static let bottles: MergeTestPrompt = hard("bottles", "Three labels",
+        """
+        Studio product photograph of three glass bottles standing in a row on a pale stone shelf, evenly spaced, soft daylight. The \
+        left bottle is dark green, printed with "SAGE" in thin white sans-serif capitals and "No. 08" below it in small white \
+        numerals. The middle bottle is amber with a cream paper label reading "Honey & Smoke" in black italic serif letters. The \
+        right bottle is cobalt blue, printed with "TIDE" in bold yellow stencil capitals and "250 ml" below it in small white \
+        sans-serif letters. No other text.
+        """,
+        [
+            TextTarget("SAGE", in: .init(x: 0, y: 0.2, w: 0.36, h: 0.7), colour: .white, style: "thin sans-serif capitals"),
+            TextTarget("No. 08", in: .init(x: 0, y: 0.2, w: 0.36, h: 0.75), colour: .white, style: "small numerals under SAGE"),
+            TextTarget("Honey & Smoke", in: .init(x: 0.33, y: 0.2, w: 0.34, h: 0.7), colour: .black, style: "italic serif on a cream label"),
+            TextTarget("TIDE", in: .init(x: 0.64, y: 0.2, w: 0.36, h: 0.7), colour: .yellow, style: "bold stencil capitals"),
+            TextTarget("250 ml", in: .init(x: 0.64, y: 0.2, w: 0.36, h: 0.75), colour: .white, style: "small sans-serif under TIDE"),
+        ], seed: 48)
+
+    // Ages and ethnicities are named: models learn them from captions, so a prompt that leaves them out tests nothing.
+    private static let people: MergeTestPrompt = hard("people", "Four named people",
+        """
+        Photograph of four friends posing together in a garden, everyone's face clearly visible. Seated at the front left is a \
+        75-year-old Japanese man in a grey cardigan. Seated at the front right is a 30-year-old Nigerian woman in a yellow dress. \
+        Standing behind them on the left is a 50-year-old Samoan man in a white shirt. Standing behind them on the right is a \
+        20-year-old Irish woman with long red hair in a green jumper. Soft overcast light, natural skin texture, 50mm lens.
+        """,
+        [], seed: 49)
 
     private static func hard(_ id: String, _ title: String, _ prompt: String, _ targets: [TextTarget], seed: UInt64) -> MergeTestPrompt {
         MergeTestPrompt(id: id, title: title, prompt: prompt, expected: targets.map(\.text), seed: seed, targets: targets, hard: true)
@@ -95,6 +113,11 @@ public struct MergeTestPrompt: Sendable, Identifiable, Equatable {
         ("£24.50", 640, 930, 208, 90, .green, "heavy slab serif numerals"),
         ("BOOK AT LANTERNHALL.COM", 200, 1080, 496, 32, .navy, "small widely spaced sans-serif capitals"),
     ]
+
+    private static func posterTarget(_ t: (text: String, x: Int, y: Int, w: Int, h: Int, colour: NamedColour, style: String)) -> TextTarget {
+        let place = TextTarget.Box(x: Double(t.x) / 896, y: Double(t.y) / 1152, w: Double(t.w) / 896, h: Double(t.h) / 1152)
+        return TextTarget(t.text, in: place, colour: t.colour, style: t.style)
+    }
 
     private static let posterLayout: String = {
         let canvas = Dimensions(width: 896, height: 1152)

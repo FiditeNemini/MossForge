@@ -57,7 +57,10 @@ public struct HelpRetriever: Sendable {
             if chunks[i].id.hasPrefix("docs/dev/") { score *= developerWeight }
             if score > 0 { scored.append((i, score)) }
         }
-        scored.sort { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+        scored.sort { a, b in
+            if a.1 != b.1 { return a.1 > b.1 }
+            return a.0 < b.0
+        }
         guard let best = scored.first?.1 else { return [] }
         var out: [HelpChunk] = []
         var used = 0
