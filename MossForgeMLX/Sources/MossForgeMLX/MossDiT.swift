@@ -28,6 +28,16 @@ public final class MossDiT {
     private var w: [String: MLXArray]
     /// Runtime (unmerged) LoRA updates per canonical weight key.
     private var loras: [String: [LoRAUpdate]] = [:]
+    /// Low-rank LoRAs (by file) left out of the forward pass while set, without detaching it: the hybrid
+    /// Turbo's student sits out the full model's steps. LoHa / `.diff` parts are in the weights and can't be muted.
+    public var mutedLoRAs: Set<URL> = [] { didSet { if oldValue != mutedLoRAs { referenceKV = nil } } }
+
+    private func activeLoRAs(_ key: String) -> [LoRAUpdate]? {
+        guard let updates = loras[key] else { return nil }
+        guard !mutedLoRAs.isEmpty else { return updates }
+        let active = updates.filter { !mutedLoRAs.contains($0.source) }
+        return active.isEmpty ? nil : active
+    }
     /// Originals of tensors modified by `.diff` / `.diff_b` LoRA parts.
     private var baseParams: [String: MLXArray] = [:]
     /// LoRA training: adapters being optimised, keyed by canonical weight (`layers.N.proj.qkv.weight`).
@@ -66,6 +76,7 @@ public final class MossDiT {
         var scale: Float
         var rows: Range<Int>?
         var kronecker = false
+        var source: URL
     }
 
     /// `x · (w1 ⊗ w2)ᵀ` without forming the Kronecker product: with `x` as `[N, b, d]`,
@@ -120,7 +131,7 @@ public final class MossDiT {
             case .lowRank, .kronecker:
                 loras[part.target, default: []].append(LoRAUpdate(
                     down: try read(part.down), up: try read(part.up), scale: part.scale * strength, rows: part.rows,
-                    kronecker: part.kind == .kronecker))
+                    kronecker: part.kind == .kronecker, source: spec.url))
             case .weightDiff, .biasDiff:
                 if baseParams[part.target] == nil { baseParams[part.target] = w[part.target]! }
                 w[part.target] = w[part.target]!.asType(.float32) + strength * (try read(part.down))
@@ -368,7 +379,7 @@ public final class MossDiT {
             : (cos: concatenated(segments.map(\.rope.cos), axis: 0), sin: concatenated(segments.map(\.rope.sin), axis: 0))
         let (cosT, sinT) = (rope.cos[0..., .newAxis, 0...], rope.sin[0..., .newAxis, 0...])
         // A block with a runtime LoRA feeds its projections F32 (the delta's input, as in `linear`).
-        let adapted = loras.keys.contains(where: { $0.hasPrefix("\(p).") }) || trainable.keys.contains(where: { $0.hasPrefix("\(p).") })
+        let adapted = loras.keys.contains(where: { $0.hasPrefix("\(p).") && activeLoRAs($0) != nil }) || trainable.keys.contains(where: { $0.hasPrefix("\(p).") })
         let fused = adapted ? fused32 : self.fused
 
         // Matmuls return the working dtype; the F32 norm/modulation/RoPE/SiTU/residual math runs
@@ -428,7 +439,7 @@ public final class MossDiT {
     private func project(_ x: MLXArray, _ p: String) -> MLXArray {
         let weight = w["\(p).weight"]!
         var y = matmul(x.asType(weight.dtype), weight.T)
-        if let updates = loras["\(p).weight"] {
+        if let updates = activeLoRAs("\(p).weight") {
             y = y.asType(.float32) + loraDelta(x.asType(.float32), updates, outRows: weight.dim(0))
         }
         if let t = trainable["\(p).weight"] {
@@ -471,7 +482,7 @@ public final class MossDiT {
         let t: DType = f32 ? .float32 : weight.dtype
         var y = matmul(x.asType(t), weight.asType(t).T).asType(.float32)
         if bias, let b = w["\(p).bias"] { y = y + b }
-        if let updates = loras["\(p).weight"] { y = y + loraDelta(x.asType(.float32), updates, outRows: weight.dim(0)) }
+        if let updates = activeLoRAs("\(p).weight") { y = y + loraDelta(x.asType(.float32), updates, outRows: weight.dim(0)) }
         return y
     }
 

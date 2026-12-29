@@ -142,7 +142,8 @@ public final class MossPipeline: @unchecked Sendable {
 
         // 2. Denoise.
         progress?(GenerationProgress(step: 0, totalSteps: plan.steps.count, message: "loading DiT"))
-        let model = try preparedDiT(loras: request.loras)
+        let (students, finishers) = (request.hybrid.map { [$0.student] } ?? [], request.hybrid?.finishers ?? [])
+        let model = try preparedDiT(loras: request.loras + students + finishers)
         let shape = [1, MossLatentFormat.tokenChannels, request.height / 16, request.width / 16]
         var x = noise?.asType(.float32) ?? MLXRandom.normal(shape, key: MLXRandom.key(seed))  // fp32, token space
         guard x.shape == shape else { throw EngineError.invalidRequest("noise must be \(shape), got \(x.shape)") }
@@ -152,7 +153,11 @@ public final class MossPipeline: @unchecked Sendable {
         let epsilon = x
         model.editLayout = layout
         model.references = try referenceLatents(request)
-        defer { model.references = [] }
+        defer {
+            model.references = []
+            model.mutedLoRAs = []
+        }
+        var older: (sigma: Double, clean: MLXArray)?  // the DPM-Solver++ steps' previous clean estimate
         for step in plan.steps {
             try Task.checkCancellation()
             let start = Date()
@@ -163,6 +168,7 @@ public final class MossPipeline: @unchecked Sendable {
                 branches.append(MossDiT.Branch(context: negative, skipLayers: Set(step.uncondSkipLayers)))
             }
             if !step.slgLayers.isEmpty { branches.append(MossDiT.Branch(context: positive, skipLayers: Set(step.slgLayers))) }
+            model.mutedLoRAs = Set((step.usesStudent ? finishers : students).map(\.url))
             let v = model.velocities(x, timestep: step.timestep, branches: branches)
             let cond = v[0]
             var prediction = cond
@@ -182,6 +188,12 @@ public final class MossPipeline: @unchecked Sendable {
                     // Its own stream per step, so a seed always gives the same picture.
                     x = x + Float(a.renoise) * MLXRandom.normal(shape, key: MLXRandom.key(seed &+ 1_000_003 &* UInt64(step.index + 1)))
                 }
+            } else if step.solver == .dpmpp2M {
+                let c = MossGuidance.dpmpp2M(sigma: step.sigma, nextSigma: step.nextSigma, previousSigma: older?.sigma)
+                let clean = x - Float(step.sigma) * prediction
+                x = Float(c.x) * x + Float(c.clean) * clean
+                if let older { x = x + Float(c.older) * older.clean }
+                older = (step.sigma, clean)
             } else {
                 x = x + Float(step.nextSigma - step.sigma) * prediction
             }

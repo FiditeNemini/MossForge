@@ -2,6 +2,15 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.28 — 2026-12-29
+
+- **Remove stripes.** MOSS-Image SFT leaves faint vertical stripes in skies, walls and backdrops. A 2 MB optional
+  download (Destripe, by nynxz) clears most of them with no extra time. Once installed it is on by default for the
+  standard SFT models, and never applied to merges.
+- **High quality profile, 15 passes.** Between the 4-step Turbo and the full 50 steps: close to the 50-step picture in
+  about a fifth of the time. An optional 0.6 GB download (a student LoRA by VisualInference) for the standard SFT model.
+  It can't edit images.
+
 ## 0.2.27 — 2026-12-26
 
 - **Get Models includes an edit LoRA.** Character Studio's reference photos and Generate's Edit section need one. It is

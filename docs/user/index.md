@@ -144,10 +144,12 @@ Generate → type a prompt, or switch to **Layout** and draw boxes on the canvas
 corner to resize); give text boxes their literal text (new lines become line breaks) and object boxes a
 caption. **Profile** sets model + Turbo + steps in one pick — *Draft — fastest* (SFT + akhaliq 2-step),
 *Fast — 4 steps* (SFT + akhaliq 4-step; the default), *8 steps — lodestones* (SFT + lodestones `lora_latest`
-at 0.7), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
+at 0.7), *High quality — 15 passes* (stock SFT + a student LoRA, an optional download), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
 greyed out; **Save Current as Profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
 for that family (default: the first) — Off gives the full 50-step CFG sampling with shift, negative prompt and SLG.
-The LoRA menu likewise offers only LoRAs marked for the model's family. Images are
+The LoRA menu likewise offers only LoRAs marked for the model's family. **Remove stripes** (standard SFT models, not
+merges) clears the faint vertical stripes SFT leaves in skies and walls; it needs the 2 MB Destripe download and is on
+once that is installed. See [Choosing settings](settings-guide.md). Images are
 saved with a JSON sidecar to `~/Pictures/MossForge` (Settings → Output) and listed in Gallery. Settings
 also chooses the models folder, theme, LAN access, server port, memory (what stays loaded) and idle unload; Server starts the same HTTP
 server as `moss-mlx serve`, sharing the app's GPU queue.

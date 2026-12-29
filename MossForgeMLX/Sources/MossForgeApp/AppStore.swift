@@ -122,6 +122,8 @@ struct GenerateDraft: Equatable {
     var seed: UInt64?
     var lockSeed = false
     var skipBlock22 = true
+    /// Add Destripe on stock SFT (`StockSFT`); no effect on other models or without the LoRA.
+    var removeStripes = true
     var useLayout = false
     var loras: [LoRAEntry] = []
     /// Edit in Layout: the original image's exact size (the pixel/ratio pickers are bypassed).
@@ -283,13 +285,15 @@ final class AppStore {
                 throw EngineError.invalidRequest("\(dit.name)'s built-in Turbo is missing its dataspace file")
             }
             r.apply(spec)
-        } else if let t = activeTurbo, let info = t.sidecar.distill {
+        } else if let t = turbo(for: draft), t.sidecar.isHybridStudent {
+            r.apply(HybridTurboSpec(student: LoRASpec(url: t.url)))
+        } else if let t = turbo(for: draft), let info = t.sidecar.distill {
             guard let spec = DistillSpec(lora: t.url, info: info, strength: t.sidecar.strength ?? 1) else {
                 throw EngineError.invalidRequest("\(t.name) is missing its data-space adapter files")
             }
             r.apply(spec)
         }
-        if let steps = draft.steps { r.steps = steps }
+        if let steps = draft.steps, r.hybrid == nil { r.steps = steps }  // the 15-pass recipe has fixed steps
         r.references = draft.references
         r.editLayout = draft.editLayout
         // Masked edit: pin everything outside the mask to Picture 1 (resampled if the size changed).
@@ -308,6 +312,9 @@ final class AppStore {
                 blocks = b
             }
             return LoRASpec(url: entry.url, strength: entry.strength, blocks: blocks)
+        }
+        if removesStripes(draft), let destripe = destripeLoRA {
+            r.loras = StockSFT.removingStripes(from: r.loras, destripe: destripe, pixels: size.width * size.height)
         }
         try r.validate()
         return r
@@ -343,8 +350,8 @@ final class AppStore {
         }
         let turbo = meta["turbo"] as? String ?? ""
         draft.alreadyDistilled = false
-        if turbo.isEmpty {
-            draft.turboOff = true
+        if turbo.isEmpty || library.hybridStudents.contains(where: { $0.url.lastPathComponent == turbo }) {
+            draft.turboOff = true  // the 15-pass recipe can't edit: the full model is the closest to it
         } else if turbo == "built in" {
             // A fused Turbo's sidecar brings its own recipe; a model without one was run as "already 8-step".
             draft.alreadyDistilled = selectedDiT?.sidecar.distill == nil
@@ -352,7 +359,9 @@ final class AppStore {
             draft.turboOff = false
             draft.turbo = t.relativePath
         }
-        if let n = meta["steps"] as? Int {
+        if draft.turboOff, !turbo.isEmpty {
+            draft.steps = nil
+        } else if let n = meta["steps"] as? Int {
             let recipe = (builtInTurbo ?? activeTurbo?.sidecar.distill)?.steps ?? (draft.turboOff ? family.variant.defaults.steps : nil)
             draft.steps = n == recipe ? nil : n  // the recipe's own steps stay "default", so the profile still matches
         }
@@ -366,6 +375,9 @@ final class AppStore {
                 e.strength = l["strength"] as? Double ?? 1
                 return e
             }
+            // Destripe goes back to its switch, not the LoRA list.
+            draft.removeStripes = draft.loras.contains { $0.url == destripeLoRA }
+            draft.loras.removeAll { $0.url == destripeLoRA }
         }
         draft.exactSize = size
         draft.seed = seed
@@ -424,7 +436,7 @@ final class AppStore {
                 if let e = editing, let current = try? layout.layoutPrompt() {
                     editing = EditSession(source: url, seed: e.seed, original: current)
                 }
-                note(.info, "generate", "\(result.width)×\(result.height), \(request.steps) steps, CFG \(request.cfg)\(request.distill != nil ? ", Turbo" : "")\(request.loras.isEmpty ? "" : ", \(request.loras.count) LoRA(s)") in \(Self.seconds(since: t0))")
+                note(.info, "generate", "\(result.width)×\(result.height), \(request.steps) steps, CFG \(request.cfg)\(request.distill != nil ? ", Turbo" : request.hybrid != nil ? ", 15-pass" : "")\(request.loras.isEmpty ? "" : ", \(request.loras.count) LoRA(s)") in \(Self.seconds(since: t0))")
                 lastSeed = result.seed
                 draft.seed = result.seed
                 refreshGallery()
@@ -495,7 +507,8 @@ final class AppStore {
             "prompt": request.prompt, "negative_prompt": request.negativePrompt, "variant": request.variant.rawValue,
             "width": result.width, "height": result.height, "steps": request.steps, "cfg": request.cfg,
             "shift": request.shift, "seed": result.seed, "loras": request.loras.map { ["path": $0.url.path, "strength": $0.strength] },
-            "model": request.model?.lastPathComponent ?? "", "turbo": request.distill.map { $0.lora?.url.lastPathComponent ?? "built in" } ?? "",
+            "model": request.model?.lastPathComponent ?? "", "turbo": request.distill.map { $0.lora?.url.lastPathComponent ?? "built in" }
+                ?? request.hybrid?.student.url.lastPathComponent ?? "",
         ]
         if let edit = request.edit { meta["edited_from"] = edit.source.lastPathComponent }
         try? GallerySidecar.write(meta, for: url)
@@ -1124,11 +1137,32 @@ final class AppStore {
     var turboChoices: [ModelItem] { library.distills(for: families) }
 
     /// The Turbo LoRA in use, or `nil` when off (or none suits the model).
-    var activeTurbo: ModelItem? {
+    var activeTurbo: ModelItem? { turbo(for: draft) }
+
+    /// `activeTurbo` for another draft of the same model (Character Studio's, with its reference photos). The 15-pass
+    /// recipe can't edit, so an edit falls back to the few-step Turbo.
+    func turbo(for draft: GenerateDraft) -> ModelItem? {
         guard !draft.turboOff, builtInTurbo == nil else { return nil }
+        if draft.references.isEmpty, editing == nil, let s = hybridChoices.first(where: { $0.relativePath == draft.turbo }) { return s }
         let choices = turboChoices
         return choices.first { $0.relativePath == draft.turbo }
             ?? choices.first { $0.relativePath == MossVariant.turboLoRAPath } ?? choices.first
+    }
+
+    var isStockSFT: Bool { selectedDiT.map { StockSFT.matches(fileName: $0.url.lastPathComponent) } ?? false }
+
+    /// The 15-pass recipe's student LoRAs, for stock SFT only.
+    var hybridChoices: [ModelItem] { isStockSFT ? library.hybridStudents : [] }
+    /// The 15-pass recipe is on.
+    var usesHybrid: Bool { activeTurbo?.sidecar.isHybridStudent == true }
+    /// It is picked, but an edit is running the few-step Turbo instead.
+    var hybridPausedForEdit: Bool { !draft.turboOff && !usesHybrid && hybridChoices.contains { $0.relativePath == draft.turbo } }
+
+    /// Destripe, once downloaded (Get Models).
+    var destripeLoRA: URL? { library.loras.first { $0.relativePath == StockSFT.destripePath }?.url }
+    /// Remove stripes applies: on, stock SFT, downloaded, and not a reference edit (untested there).
+    func removesStripes(_ draft: GenerateDraft) -> Bool {
+        draft.removeStripes && isStockSFT && destripeLoRA != nil && draft.references.isEmpty
     }
 
     // MARK: profiles (Generate → Profile)

@@ -151,4 +151,18 @@ struct ModelLibraryTests {
         // Outside the models folder → refused.
         #expect(throws: ModelLibraryError.self) { try ModelLibrary.move(moved, toSubfolder: "../../escape", models: m) }
     }
+
+    /// The 15-pass recipe's student isn't a Turbo by itself: it has its own list, and can still be blended as a LoRA.
+    @Test func hybridStudentsAreListedApart() throws {
+        let d = try tmp()
+        defer { try? FileManager.default.removeItem(at: d) }
+        let dir = d.appendingPathComponent("lora/visualinference")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let student = dir.appendingPathComponent("visualinference-student-sft.safetensors")
+        try lora(student)
+        try ModelSidecar(families: [.sft], hybridStudent: true).write(for: student)
+        let lib = ModelLibrary.scan(models: d)
+        #expect(lib.hybridStudents.map(\.name) == ["visualinference-student-sft"])
+        #expect(lib.plainLoRAs(for: [.sft]).count == 1 && lib.distills(for: [.sft]).isEmpty)
+    }
 }

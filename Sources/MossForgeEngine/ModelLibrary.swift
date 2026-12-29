@@ -125,6 +125,9 @@ public struct ModelLibrary: Sendable, Equatable {
         }
     }
 
+    /// Student LoRAs of the 15-pass recipe (`HybridTurboSpec`). They stay in `plainLoRAs` too, for blending at a low strength.
+    public var hybridStudents: [ModelItem] { loras.filter(\.sidecar.isHybridStudent) }
+
     /// Ordinary LoRAs that work with one of `families`.
     public func plainLoRAs(for families: [MossFamily]) -> [ModelItem] {
         loras.filter { !$0.isDistill && $0.sidecar.supports(anyOf: families) }

@@ -45,6 +45,8 @@ def write_manifest(root, listing, live):
     import json, hashlib
     groups = {
      "essentials": ("Essentials", "Text encoder, tokenizer, VAE and the 4-step Turbo SFT model (akhaliq, built in) — generate straight away.", True),
+     "destripe": ("Remove stripes (Destripe)", "Tiny LoRA behind Generate's Remove stripes switch: clears the faint vertical stripes SFT leaves in skies, walls and backdrops. No extra time. For the standard models here, not merges.", False),
+     "high-quality": ("High quality profile (15 passes)", "Student LoRA for Generate's High quality profile: close to the 50-step picture in about a fifth of the time. Also needs MOSS-Image SFT (bf16). Can't edit images.", False),
      "sft": ("MOSS-Image SFT (bf16)", "The full-quality 50-step model; also what the Turbo LoRAs and edit LoRAs run on.", False),
      "base": ("MOSS-Image Base (bf16)", "The pre-SFT model: more varied, better for training and some LoRAs.", False),
      "turbo-4step": ("Turbo LoRA for SFT (akhaliq, 4-step)", "MossForge's Turbo: stock Euler, 4 steps, CFG 1 — for the bf16 SFT model and finetunes.", False),
@@ -70,7 +72,7 @@ def write_manifest(root, listing, live):
                   "size": sum(f["size"] for f in files if f["group"] == k)} for k, v in groups.items()],
       "files": files}
     json.dump(manifest, open(os.path.join(root, "mossforge-manifest.json"), "w"), indent=2)
-    gb = lambda n: f"{n/1e9:.1f} GB"
+    gb = lambda n: f"{n/1e9:.1f} GB" if n >= 5e7 else f"{n/1e6:.0f} MB"
     rows = "\n".join(f"| `{g['id']}` | {g['title']} | {gb(g['size'])} | {'yes' if g['default'] else 'optional'} |" for g in manifest["groups"])
     readme = f"""---
 license: apache-2.0
@@ -85,11 +87,29 @@ base_model:
 
 # MossForge model bundle
 
-Everything [MossForge](https://huggingface.co/FiditeNemini) (a native macOS studio for
+Everything [MossForge](https://github.com/FiditeNemini/MossForge) (a native macOS studio for
 [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT)) needs, laid out exactly as its
 `models/` folder. MossForge's first-run setup reads `mossforge-manifest.json`, downloads the groups
 you pick into place and checks every file's SHA-256. You can add more weights and LoRAs to `models/`
 later, and MossForge picks them up.
+
+## Which optional downloads do I need?
+
+None, to start: Essentials makes images in 4 steps. Add these if you want them.
+
+- **Remove stripes (Destripe), 2 MB.** MOSS-Image SFT leaves faint vertical stripes in smooth areas such as skies,
+  walls and studio backdrops. They are easiest to see when an image is brightened or colour-graded. With this LoRA
+  installed, *Generate → Remove stripes* is on by default for the standard SFT models. In our tests (six smooth scenes
+  with the 4-step Turbo, one seed each) the stripes were 36–93% weaker, five of the six by at least 67%, with no
+  visible change to the picture and no extra time. MossForge doesn't apply it to merged models, which may already have a
+  similar fix built in.
+- **High quality profile (15 passes), 0.6 GB, plus MOSS-Image SFT (bf16).** A middle choice between the 4-step Turbo and
+  the full 50 steps. A student LoRA lays out the picture, then the full model finishes it. In our tests (four prompts,
+  one seed) it followed the 50-step picture closely and avoided the repeated textures the Turbo can make. A 1024×1024
+  image took about 40 s including loading on an M2 Ultra, against 16 s for the Turbo; 50 steps take over 3 minutes. It
+  is for the standard SFT model: we saw no clear gain on a merge, and it can't edit images.
+
+Both need MossForge 0.2.28 or later for the switch and the profile.
 
 This is a mirror of third-party weights, not new models. Every file keeps its original licence (Apache-2.0, except the lineart model: MIT).
 
@@ -120,6 +140,8 @@ models/
 | `vae/flux2-vae` | FLUX.2 VAE (`ae.safetensors`) | Apache-2.0 |
 | `lora/lodestones/lodestones-8step-sft-latest` | [lodestones/MOSS-Image-SFT-8-steps-dmd](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd) `lora_latest.safetensors` | Apache-2.0 |
 | `lora/lodestones/lodestones-8step-base*` | [lodestones/MOSS-Image-Base-8-steps-dmd](https://huggingface.co/lodestones/MOSS-Image-Base-8-steps-dmd) | Apache-2.0 |
+| `lora/nynxz/nynxz-destripe-sft` | [nynxz/MOSS-Image](https://huggingface.co/nynxz/MOSS-Image) `loras/moss_sft_destripe_top64_bf16.safetensors`, unchanged weights | Apache-2.0 |
+| `lora/visualinference/visualinference-student-sft` | [VisualInference/MOSS-Image-SFT-Turbo-MLX](https://huggingface.co/VisualInference/MOSS-Image-SFT-Turbo-MLX) `turbo_student.safetensors`, unchanged weights | Apache-2.0 |
 | `lora/akhaliq/akhaliq-4step-sft` | [akhaliq/MOSS-Image-SFT-4-steps](https://huggingface.co/akhaliq/MOSS-Image-SFT-4-steps) v2.0 | Apache-2.0 |
 | `diffusion_models/moss_image_sft_akhaliq-4step-sft_int8_convrot*` | Made by MossForge: the akhaliq 4-step LoRA (v2.0) fused into SFT bf16 in fp32, then int8 ConvRot; runs on stock Euler, 4 steps, CFG 1 | Apache-2.0 |
 | `grounding/caption_grounding_2B/` | [ostris/caption_grounding_2B](https://huggingface.co/ostris/caption_grounding_2B) (Qwen3.5-2B fine-tune; model card included) | Apache-2.0 |

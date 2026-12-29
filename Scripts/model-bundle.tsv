@@ -47,3 +47,7 @@ control	controlnet/DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/model
 control	controlnet/DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/weights/weight.bin
 control	controlnet/lineart_coarse.safetensors
 control	controlnet/hed.safetensors
+destripe	lora/nynxz/nynxz-destripe-sft.safetensors
+destripe	lora/nynxz/nynxz-destripe-sft.safetensors.mfmeta.json
+high-quality	lora/visualinference/visualinference-student-sft.safetensors
+high-quality	lora/visualinference/visualinference-student-sft.safetensors.mfmeta.json

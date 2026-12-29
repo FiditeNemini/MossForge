@@ -62,6 +62,9 @@ let usage = """
                   [--blend file@ratio@sftShare … [--sft-level 0…1]]  render a merge built in memory
                   [--model dit.safetensors]  a library DiT instead of the variant's default
                       [--distill lora.safetensors]  a few-step LoRA, run as its .mfmeta.json sidecar (or name) says
+                      [--hybrid-turbo student.safetensors]  15 passes: the student LoRA composes, the full SFT model
+                      finishes (add nynxz's Destripe with --lora …@1.5 at ~1 MP)
+                      [--hybrid-finish file@strength …]  experimental: few-step LoRAs finish instead, 9 passes, no CFG
     moss-mlx control-map <image> [--kind canny|pose|depth|normal|lineart|scribble] [--out map.png] [--resolution 1024] [--models ../models]
     moss-mlx convert <dit.safetensors> --precision fp32|bf16|fp16|int8-convrot|fp8|fp8-e5m2|int4-convrot|nvfp4 [--out f]
     moss-mlx fuse <dit.safetensors> --lora file@strength[:blocks]… [--overrides time_embedding.safetensors]
@@ -217,6 +220,11 @@ do {
             let explicitSteps = option("--steps").flatMap(Int.init)
             request.apply(spec)
             if let explicitSteps { request.steps = explicitSteps }
+        }
+        // The 15-pass Turbo: student LoRA for the composition, the full model for lettering and detail.
+        if let student = option("--hybrid-turbo").map(loraSpec) {
+            let finishers = args.indices.filter { args[$0] == "--hybrid-finish" && $0 + 1 < args.count }.map { loraSpec(args[$0 + 1]) }
+            request.apply(HybridTurboSpec(student: student, finishers: finishers))
         }
         var options = MossPipeline.Options()
         if option("--encoder-dtype") == "f32" { options.encoderDType = .float32 }

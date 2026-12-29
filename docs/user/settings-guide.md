@@ -11,6 +11,8 @@ guide and from measurements on an M2 Ultra; your Mac may be slower or faster.
   text-heavy prompts akhaliq 4-step matched or beat it in our comparison, and it's faster.
 - **Previews while you iterate on a prompt:** *Draft — fastest* (akhaliq 2-step, exactly 2 steps), then switch up
   with **Lock seed** on to keep the composition.
+- **Better than Turbo without the long wait:** *High quality — 15 passes* (standard SFT only). About 40 s for 1024²,
+  close to the 50-step picture. It needs two optional downloads; see below.
 - **Maximum fidelity, slow:** *Full quality — 50 steps* (Turbo off): 50 steps, CFG 3, shift 5, block 22 skipped in
   the negative branch, the recommended negative prompt. About 3¾ minutes for 1024².
 
@@ -34,12 +36,27 @@ SLG to tune — the distillation already baked guidance in. That is why Turbo is
 | lodestones lora_latest | SFT | 8 | the 8-step alternative (strength 0.7, flow sampler) |
 | lodestones 8-step Base | Base | 8 | Turbo for the Base family |
 
+**High quality — 15 passes** is a recipe rather than a Turbo. A student LoRA lays out the picture, then the full model
+finishes it at CFG 3. Steps, CFG and shift are fixed; the negative prompt still works. In our tests it followed the
+50-step picture closely and avoided the repeated textures a Turbo can make. Pick it under Profile or Turbo. In **Models →
+Get Models** tick *High quality profile* (0.6 GB) and *MOSS-Image SFT (bf16)*. It is offered only for the standard SFT model: on
+a merge we saw no clear gain. It can't edit images: with reference images, or in Edit in Layout, another setting runs instead.
+
 Turn Turbo **off** for the most faithful text rendering and fine detail, or to use a negative prompt.
 
 A model with a Turbo **fused in** (Models → Tools → Fuse) shows *Turbo: built in* and needs no LoRA. For a
 few-step model that came without MossForge's recipe file, pick **None — model is already 8-step, CFG 1**: it
 runs the model at 8 steps and CFG 1 with no Turbo LoRA stacked on top. Don't pick it for a normal SFT or Base
 model — those need 50 steps or a Turbo LoRA.
+
+## Remove stripes
+
+MOSS-Image SFT leaves faint vertical stripes in smooth areas: skies, walls, studio backdrops. They show most when an
+image is brightened or colour-graded. **Remove stripes** (Generate → Sampling) adds nynxz's Destripe LoRA, which made
+them 36–93% weaker in our six test scenes, with no visible change to the picture and no extra time. Tick *Remove stripes
+(Destripe)* in **Models → Get Models** (2 MB); the switch is then on by default. It appears only for the standard SFT models,
+because merges may already have a similar fix built in. It stays out of the way if you add another debanding LoRA
+yourself, and is off while editing with reference images.
 
 ## Steps
 

@@ -155,6 +155,8 @@ public struct GenerationRequest: Sendable, Equatable {
     public var model: URL?
     /// A few-step distillation LoRA and its sampling (set with `apply(_:)`).
     public var distill: DistillSpec?
+    /// The 15-pass hybrid Turbo (set with `apply(_:)`): its student LoRA is switched on and off per step.
+    public var hybrid: HybridTurboSpec?
     /// Edit in Layout: redraw only the masked area of `edit.source`, pinning the rest to it.
     public var edit: ImageEditSpec?
     /// Reference images for an edit LoRA (community method: clean tokens on the RoPE r axis). Up to 4.
@@ -204,6 +206,7 @@ public struct GenerationRequest: Sendable, Equatable {
         guard steps > 0 else { throw EngineError.invalidRequest("steps must be positive") }
         guard cfg >= 1 else { throw EngineError.invalidRequest("cfg must be ≥ 1") }
         try slg.validate(depth: 42)
+        try validateHybrid()
         guard references.count <= Self.maxReferences else {
             throw EngineError.invalidRequest("at most \(Self.maxReferences) reference images")
         }

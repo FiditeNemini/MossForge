@@ -250,7 +250,7 @@ extension AppStore {
         }
         d.exactSize = size
         // Steps set by hand on Generate stay; the Turbo's own count is raised for body shots.
-        if d.steps == nil, let recipe = turboRecipeSteps { d.steps = row.job.shot.turboSteps(recipe: recipe) }
+        if d.steps == nil, let recipe = turbo(for: d)?.sidecar.distill?.steps ?? builtInTurbo?.steps { d.steps = row.job.shot.turboSteps(recipe: recipe) }
         d.seed = row.job.seed
         d.lockSeed = true
         return d
@@ -265,12 +265,12 @@ extension AppStore {
     /// Edit LoRAs set there are left out: with a photo, Character Studio uses its own.
     var characterRecipe: String {
         guard let model = selectedDiT else { return "No model yet." }
-        var steps = "\(draft.steps ?? turboRecipeSteps ?? family.variant.defaults.steps) steps"
+        var steps = usesHybrid ? "15 passes" : "\(draft.steps ?? turboRecipeSteps ?? family.variant.defaults.steps) steps"
         if draft.steps == nil, let r = turboRecipeSteps, r < CharacterShot.bodyTurboSteps { steps += " (\(CharacterShot.bodyTurboSteps) for body shots)" }
         let hasPhoto = character.facePhoto != nil || character.bodyPhoto != nil
         let loras = draft.loras.filter { $0.strength != 0 && !(hasPhoto && editInfo($0.url).isEdit) }
             .map { "\($0.url.deletingPathExtension().lastPathComponent) \(String(format: "%g", $0.strength))" }
-        return ([model.name, activeTurbo?.name, steps].compactMap { $0 }
+        return ([model.name, activeTurbo?.name, steps, removesStripes(draft) ? "Remove stripes" : nil].compactMap { $0 }
             + [loras.isEmpty ? "no LoRAs" : "LoRAs: \(loras.joined(separator: ", "))"]).joined(separator: " · ")
     }
 

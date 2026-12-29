@@ -152,10 +152,12 @@ extension HelpCorpus {
             corner to resize); give text boxes their literal text (new lines become line breaks) and object boxes a
             caption. **Profile** sets model + Turbo + steps in one pick — *Draft — fastest* (SFT + akhaliq 2-step),
             *Fast — 4 steps* (SFT + akhaliq 4-step; the default), *8 steps — lodestones* (SFT + lodestones `lora_latest`
-            at 0.7), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
+            at 0.7), *High quality — 15 passes* (stock SFT + a student LoRA, an optional download), *Full quality — 50 steps* (SFT, CFG 3), *Base — Turbo*, *Base — full*; profiles whose files are missing are
             greyed out; **Save Current as Profile…** adds your own. **Model** picks a library DiT (tagged SFT or Base); **Turbo** lists only the distillation LoRAs marked
             for that family (default: the first) — Off gives the full 50-step CFG sampling with shift, negative prompt and SLG.
-            The LoRA menu likewise offers only LoRAs marked for the model's family. Images are
+            The LoRA menu likewise offers only LoRAs marked for the model's family. **Remove stripes** (standard SFT models, not
+            merges) clears the faint vertical stripes SFT leaves in skies and walls; it needs the 2 MB Destripe download and is on
+            once that is installed. See [Choosing settings](settings-guide.md). Images are
             saved with a JSON sidecar to `~/Pictures/MossForge` (Settings → Output) and listed in Gallery. Settings
             also chooses the models folder, theme, LAN access, server port, memory (what stays loaded) and idle unload; Server starts the same HTTP
             server as `moss-mlx serve`, sharing the app's GPU queue.
@@ -387,6 +389,8 @@ extension HelpCorpus {
               text-heavy prompts akhaliq 4-step matched or beat it in our comparison, and it's faster.
             - **Previews while you iterate on a prompt:** *Draft — fastest* (akhaliq 2-step, exactly 2 steps), then switch up
               with **Lock seed** on to keep the composition.
+            - **Better than Turbo without the long wait:** *High quality — 15 passes* (standard SFT only). About 40 s for 1024²,
+              close to the 50-step picture. It needs two optional downloads; see below.
             - **Maximum fidelity, slow:** *Full quality — 50 steps* (Turbo off): 50 steps, CFG 3, shift 5, block 22 skipped in
               the negative branch, the recommended negative prompt. About 3¾ minutes for 1024².
 
@@ -410,12 +414,27 @@ extension HelpCorpus {
             | lodestones lora_latest | SFT | 8 | the 8-step alternative (strength 0.7, flow sampler) |
             | lodestones 8-step Base | Base | 8 | Turbo for the Base family |
 
+            **High quality — 15 passes** is a recipe rather than a Turbo. A student LoRA lays out the picture, then the full model
+            finishes it at CFG 3. Steps, CFG and shift are fixed; the negative prompt still works. In our tests it followed the
+            50-step picture closely and avoided the repeated textures a Turbo can make. Pick it under Profile or Turbo. In **Models →
+            Get Models** tick *High quality profile* (0.6 GB) and *MOSS-Image SFT (bf16)*. It is offered only for the standard SFT model: on
+            a merge we saw no clear gain. It can't edit images: with reference images, or in Edit in Layout, another setting runs instead.
+
             Turn Turbo **off** for the most faithful text rendering and fine detail, or to use a negative prompt.
 
             A model with a Turbo **fused in** (Models → Tools → Fuse) shows *Turbo: built in* and needs no LoRA. For a
             few-step model that came without MossForge's recipe file, pick **None — model is already 8-step, CFG 1**: it
             runs the model at 8 steps and CFG 1 with no Turbo LoRA stacked on top. Don't pick it for a normal SFT or Base
             model — those need 50 steps or a Turbo LoRA.
+
+            ## Remove stripes
+
+            MOSS-Image SFT leaves faint vertical stripes in smooth areas: skies, walls, studio backdrops. They show most when an
+            image is brightened or colour-graded. **Remove stripes** (Generate → Sampling) adds nynxz's Destripe LoRA, which made
+            them 36–93% weaker in our six test scenes, with no visible change to the picture and no extra time. Tick *Remove stripes
+            (Destripe)* in **Models → Get Models** (2 MB); the switch is then on by default. It appears only for the standard SFT models,
+            because merges may already have a similar fix built in. It stays out of the way if you add another debanding LoRA
+            yourself, and is off while editing with reference images.
 
             ## Steps
 
@@ -1661,6 +1680,16 @@ extension HelpCorpus {
             special sampler: the LoRA on the stock flow-Euler sampler at CFG 1, shift 5, with the 4- or 2-step
             official grid. Each LoRA's sidecar records its route, steps and family (SFT or Base).
 
+            **15-pass hybrid Turbo** (`moss-mlx generate --hybrid-turbo student.safetensors`; in the app, the *High quality* profile, for stock SFT by file name — `StockSFT` — and a LoRA whose sidecar says `hybridStudent`):
+            a student LoRA (VisualInference/MOSS-Image-SFT-Turbo-MLX, Apache-2.0) draws the composition and the full
+            SFT model does the rest. On the official 50-step shift-5 grid: six Euler steps at σ 1, 0.983, 0.957,
+            0.919, 0.871, 0.791, with the student at CFG 1, except the third, which the full model takes at CFG 3;
+            then four DPM-Solver++(2M) steps by the full model at σ 0.671, 0.536, 0.373, 0.193. The student is
+            switched off, not detached, for the full model's steps. Steps and shift are fixed. The student was
+            trained with nynxz's Destripe LoRA on at 1.5; edits, Base and "Euler a" are refused. Measured on an M2
+            Ultra at 1024²: 40 s per image with loading, against 16 s for the 4-step Turbo and about 220 s of sampling for
+            50 steps. `--hybrid-finish` (experimental, repeatable) lets few-step LoRAs finish instead: 9 passes, no CFG.
+
             **Exporting a Turbo checkpoint**: merge the Turbo LoRA into bf16/fp32 weights **before**
             quantising. Quantising first, or merging onto int8, loses the effect, because the delta is below
             the quantisation step.
@@ -1691,7 +1720,11 @@ extension HelpCorpus {
             all rows. Keys with no DiT counterpart are **reported**, never guessed or silently dropped.
 
             **Per-block strength** (`file@strength:blocks`) scales a LoRA on chosen blocks only — e.g. Kijai's
-            SFT-minus-Base LoRA on blocks 21+ at −0.5 removes SFT's vertical banding.
+            SFT-minus-Base LoRA on blocks 21+ at −0.5 removes SFT's vertical banding. nynxz's **Destripe** LoRA
+            (1.9 MB, SFT only, 1.0 at 768 px, 1.5 at 1024 px) subtracts 64 directions of that same SFT change. Use one
+            or the other, and neither on a merge that already has one built in. On one 1024² sky at 50 steps the stripe
+            score fell from 40.7 to 16.3 with Destripe at 1.5 and to 3.0 with Kijai's, which changes the picture more;
+            the 4-step Turbo went from 52.9 to 6.5 with Destripe.
 
             At generation LoRAs are applied **unmerged** (extra low-rank matmuls in F32); **Fuse** in Models →
             Tools folds them into a new checkpoint with fp32 maths.

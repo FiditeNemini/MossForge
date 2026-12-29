@@ -72,6 +72,9 @@ public struct MossSamplerStep: Sendable, Equatable {
     public var uncondSkipLayers: [Int]
     /// Blocks skipped in the extra standard-SLG positive pass (empty = no extra pass).
     public var slgLayers: [Int]
+    /// Hybrid Turbo: the student LoRA is on (and any finisher LoRAs off) for this step.
+    public var usesStudent = false
+    public var solver = MossSolver.euler
 
     /// DiT forwards this step costs.
     public var forwards: Int { 1 + (usesNegative ? 1 : 0) + (slgLayers.isEmpty ? 0 : 1) }
@@ -85,6 +88,12 @@ public struct MossSamplerPlan: Sendable, Equatable {
     public var slgScale: Double
 
     public init(request r: GenerationRequest) {
+        cfg = r.cfg
+        slgScale = r.slg.scale
+        if let hybrid = r.hybrid {
+            steps = hybrid.plan(slg: r.slg)
+            return
+        }
         let sigmas = r.schedule == .simple
             ? MossSchedule.sigmas(steps: r.steps, shift: r.shift) : MossSchedule.pipelineSigmas(steps: r.steps, shift: r.shift)
         let n = sigmas.count - 1
@@ -96,8 +105,6 @@ public struct MossSamplerPlan: Sendable, Equatable {
                 uncondSkipLayers: negative && active ? r.slg.uncondSkipLayers : [],
                 slgLayers: active && r.slg.scale > 0 ? r.slg.layers : [])
         }
-        cfg = r.cfg
-        slgScale = r.slg.scale
     }
 
     public var totalForwards: Int { steps.reduce(0) { $0 + $1.forwards } }

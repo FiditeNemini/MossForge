@@ -173,6 +173,16 @@ are the official 8-step shift-5 timesteps.
 special sampler: the LoRA on the stock flow-Euler sampler at CFG 1, shift 5, with the 4- or 2-step
 official grid. Each LoRA's sidecar records its route, steps and family (SFT or Base).
 
+**15-pass hybrid Turbo** (`moss-mlx generate --hybrid-turbo student.safetensors`; in the app, the *High quality* profile, for stock SFT by file name — `StockSFT` — and a LoRA whose sidecar says `hybridStudent`):
+a student LoRA (VisualInference/MOSS-Image-SFT-Turbo-MLX, Apache-2.0) draws the composition and the full
+SFT model does the rest. On the official 50-step shift-5 grid: six Euler steps at σ 1, 0.983, 0.957,
+0.919, 0.871, 0.791, with the student at CFG 1, except the third, which the full model takes at CFG 3;
+then four DPM-Solver++(2M) steps by the full model at σ 0.671, 0.536, 0.373, 0.193. The student is
+switched off, not detached, for the full model's steps. Steps and shift are fixed. The student was
+trained with nynxz's Destripe LoRA on at 1.5; edits, Base and "Euler a" are refused. Measured on an M2
+Ultra at 1024²: 40 s per image with loading, against 16 s for the 4-step Turbo and about 220 s of sampling for
+50 steps. `--hybrid-finish` (experimental, repeatable) lets few-step LoRAs finish instead: 9 passes, no CFG.
+
 **Exporting a Turbo checkpoint**: merge the Turbo LoRA into bf16/fp32 weights **before**
 quantising. Quantising first, or merging onto int8, loses the effect, because the delta is below
 the quantisation step.
@@ -203,7 +213,11 @@ Split `proj.q/k/v` updates become three row slices of the fused qkv; fused-qkv u
 all rows. Keys with no DiT counterpart are **reported**, never guessed or silently dropped.
 
 **Per-block strength** (`file@strength:blocks`) scales a LoRA on chosen blocks only — e.g. Kijai's
-SFT-minus-Base LoRA on blocks 21+ at −0.5 removes SFT's vertical banding.
+SFT-minus-Base LoRA on blocks 21+ at −0.5 removes SFT's vertical banding. nynxz's **Destripe** LoRA
+(1.9 MB, SFT only, 1.0 at 768 px, 1.5 at 1024 px) subtracts 64 directions of that same SFT change. Use one
+or the other, and neither on a merge that already has one built in. On one 1024² sky at 50 steps the stripe
+score fell from 40.7 to 16.3 with Destripe at 1.5 and to 3.0 with Kijai's, which changes the picture more;
+the 4-step Turbo went from 52.9 to 6.5 with Destripe.
 
 At generation LoRAs are applied **unmerged** (extra low-rank matmuls in F32); **Fuse** in Models →
 Tools folds them into a new checkpoint with fp32 maths.

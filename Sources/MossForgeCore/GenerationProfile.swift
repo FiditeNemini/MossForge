@@ -46,6 +46,8 @@ public struct GenerationProfile: Sendable, Codable, Equatable, Identifiable {
             model: sft, turbo: MossVariant.turboLoRAPath),
         .init(id: "sft-8step", name: "8 steps — lodestones", detail: "SFT + lodestones lora_latest at 0.7 (flow, 8 steps). The 8-step alternative to Fast; a little slower.",
             model: sft, turbo: "lora/lodestones/lodestones-8step-sft-latest.safetensors"),
+        .init(id: "high", name: "High quality — 15 passes", detail: "Close to Full quality in about a fifth of the time. Standard SFT + a student LoRA; not for edits.",
+            model: sft, turbo: StockSFT.studentPath),
         .init(id: "full", name: "Full quality — 50 steps", detail: "SFT without Turbo: CFG 3, negative prompt, SLG. Slowest; the reference.",
             model: sft, turbo: nil),
         .init(id: "base-turbo", name: "Base — Turbo", detail: "Base + lodestones 8-step Base (data space). Quick checks of Base and Base LoRAs.",

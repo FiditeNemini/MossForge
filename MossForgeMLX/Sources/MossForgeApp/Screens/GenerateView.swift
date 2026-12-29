@@ -180,8 +180,16 @@ struct GenerateView: View {
                         ForEach(store.turboChoices) { t in
                             Text("\(t.name)  ·  \(t.sidecar.distill!.steps) steps").tag(t.relativePath)
                         }
+                        ForEach(store.hybridChoices) { t in
+                            Text("High quality (\(t.name))  ·  15 passes").tag(t.relativePath)
+                        }
                     }
                     .tweakable("generate.model.turbo")
+                    }
+                    if store.hybridPausedForEdit {
+                        Label("High quality can't edit images, so this runs \(store.activeTurbo?.name ?? "the full model") instead.",
+                              systemImage: "info.circle")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     if store.builtInTurbo == nil && store.turboChoices.isEmpty {
                         Text("No Turbo LoRA marked for \(store.familyLabel) — set one up on the Models screen.")
@@ -265,22 +273,30 @@ struct GenerateView: View {
     private var samplingSection: some View {
         @Bindable var store = store
         let distill = store.builtInTurbo ?? store.activeTurbo?.sidecar.distill
-        let turbo = distill != nil
+        let turbo = distill != nil, hybrid = store.usesHybrid
         let defaultSteps = distill?.steps ?? store.family.variant.defaults.steps
         let steps = Binding(get: { Double(store.draft.steps ?? defaultSteps) }, set: { store.draft.steps = Int($0) })
         return GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                slider("Steps", steps, turbo ? 1...Double(max(8, defaultSteps)) : 10...100, step: 1, format: "%.0f")
-                if !turbo {
+                if hybrid {
+                    Text("15 passes, CFG 3, shift 5: set by the recipe. The negative prompt acts on the full model's 5 passes.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    slider("Steps", steps, turbo ? 1...Double(max(8, defaultSteps)) : 10...100, step: 1, format: "%.0f")
+                }
+                if !turbo && !hybrid {
                     slider("CFG", $store.draft.cfg, 1...8, step: 0.5, format: "%.1f")
                     slider("Shift", $store.draft.shift, 1...10, step: 0.5, format: "%.1f")
                     Toggle("Skip block 22 in the negative branch (official SLG)", isOn: $store.draft.skipBlock22)
                         .tweakable("generate.sampling.slg")
+                }
+                if !turbo {
                     ProseEditor(
                         text: $store.draft.negativePrompt, placeholder: "Negative prompt",
                         sizing: .resizable(key: "generate.negative", default: ProseEditor.height(lines: 2), range: 30...300))
                         .tweakable("generate.sampling.negative")
                 }
+                if store.isStockSFT { stripesToggle }
                 HStack {
                     Toggle("Lock seed", isOn: $store.draft.lockSeed)
                     TextField("seed", value: $store.draft.seed, format: .number.grouping(.never))
@@ -289,6 +305,23 @@ struct GenerateView: View {
                 .tweakable("generate.sampling.seed")
             }
         } label: { Label("Sampling", systemImage: "dial.medium") }
+    }
+
+    /// Stock SFT only: merges may already be corrected.
+    private var stripesToggle: some View {
+        @Bindable var store = store
+        let missing = store.destripeLoRA == nil, editing = !store.draft.references.isEmpty
+        return VStack(alignment: .leading, spacing: 2) {
+            Toggle("Remove stripes", isOn: missing || editing ? .constant(false) : $store.draft.removeStripes)
+                .disabled(missing || editing)
+                .help("SFT leaves faint vertical stripes in smooth areas such as skies and walls. The Destripe LoRA removes most of them; it takes no extra time.")
+            if missing {
+                Text("Needs the small Destripe download: Models → Get Models.").font(.caption2).foregroundStyle(.secondary)
+            } else if editing {
+                Text("Off while editing with reference images.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .tweakable("generate.sampling.stripes")
     }
 
     private func slider(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, step: Double, format: String) -> some View {

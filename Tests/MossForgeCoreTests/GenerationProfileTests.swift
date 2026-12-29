@@ -15,7 +15,7 @@ struct GenerationProfileTests {
 
     @Test func builtInsCoverDraftToFullQuality() {
         let ids = GenerationProfile.builtIn.map(\.id)
-        #expect(ids == ["draft", "fast", "sft-8step", "full", "base-turbo", "base-full"])
+        #expect(ids == ["draft", "fast", "sft-8step", "high", "full", "base-turbo", "base-full"])
         // lodestones' SFT data-space Turbo is retired (0.2.12); lora_latest is the 8-step choice.
         #expect(GenerationProfile.builtIn.first { $0.id == "sft-8step" }?.turbo == "lora/lodestones/lodestones-8step-sft-latest.safetensors")
         let fast = GenerationProfile.builtIn[1]

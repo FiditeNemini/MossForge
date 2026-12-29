@@ -63,13 +63,17 @@ public struct ModelSidecar: Sendable, Codable, Equatable {
     public var strengthRange: SliderRange?
     public var source: String?
     public var notes: String?
+    /// The student LoRA of the 15-pass recipe (`HybridTurboSpec`), offered under Generate → Turbo. Its own optional key
+    /// rather than a `DistillRoute`, so versions that don't know it still read the sidecar.
+    public var hybridStudent: Bool?
+    public var isHybridStudent: Bool { hybridStudent == true }
 
     /// Generate's slider span when no (valid) range is set.
     public static let defaultStrengthRange = SliderRange(min: -2, max: 2)
 
     public init(
         families: [MossFamily], distill: DistillInfo? = nil, strength: Double? = nil, strengthRange: SliderRange? = nil,
-        source: String? = nil, notes: String? = nil
+        source: String? = nil, notes: String? = nil, hybridStudent: Bool? = nil
     ) {
         self.families = Array(Set(families)).sorted()
         self.distill = distill
@@ -77,6 +81,7 @@ public struct ModelSidecar: Sendable, Codable, Equatable {
         self.strengthRange = strengthRange
         self.source = source
         self.notes = notes
+        self.hybridStudent = hybridStudent
     }
 
     public func supports(_ family: MossFamily) -> Bool { families.contains(family) }

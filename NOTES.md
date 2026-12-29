@@ -10,6 +10,7 @@
 | Qwen3.5-9B text encoder | Apache-2.0 (Qwen) | verify on the HF card before bundling |
 | FLUX.2 VAE (`models/vae/flux2-vae.safetensors`) | **Apache-2.0** | BFL's `flux2` README, section "FLUX.2 autoencoder": *released under Apache 2.0* at `black-forest-labs/FLUX.2-dev/ae.safetensors`. The autoencoder's licence is separate from the [dev] transformer's non-commercial licence; [klein] 4B (Apache-2.0) also ships it. Bundle with the Apache-2.0 notice. |
 | Community: lodestones DMD, toxicdog INT8 Turbo, akhaliq turbo | Apache-2.0 | see `docs/dev/technical-reference.md` |
+| Community: VisualInference/MOSS-Image-SFT-Turbo-MLX (student LoRA), nynxz/MOSS-Image (Destripe LoRA) | Apache-2.0 | Sampler in `Sources/MossForgeCore/HybridTurbo.swift` adapted from felix-ab/moss-image-mlx `turbo.py` (Apache-2.0), 2026-12-29 |
 | Community: Kijai/MOSS-image_experimental LoRAs | no licence tag | treat as all-rights-reserved until clarified |
 
 ## Reference code (read-only, not a build dependency)
