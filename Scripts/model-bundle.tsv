@@ -10,6 +10,8 @@ sft	diffusion_models/moss_image_sft_bf16.safetensors
 base	diffusion_models/moss_image_base_bf16.safetensors
 turbo-4step	lora/akhaliq/akhaliq-4step-sft.safetensors
 turbo-4step	lora/akhaliq/akhaliq-4step-sft.safetensors.mfmeta.json
+turbo-2step	lora/akhaliq/akhaliq-2step-sft.safetensors
+turbo-2step	lora/akhaliq/akhaliq-2step-sft.safetensors.mfmeta.json
 turbo-8step	lora/lodestones/lodestones-8step-sft-latest.safetensors
 turbo-8step	lora/lodestones/lodestones-8step-sft-latest.safetensors.mfmeta.json
 turbo-8step	lora/lodestones/lodestones-8step-sft-README.md

@@ -50,6 +50,7 @@ def write_manifest(root, listing, live):
      "sft": ("MOSS-Image SFT (bf16)", "The full-quality 50-step model; also what the Turbo LoRAs and edit LoRAs run on.", False),
      "base": ("MOSS-Image Base (bf16)", "The pre-SFT model: more varied, better for training and some LoRAs.", False),
      "turbo-4step": ("Turbo LoRA for SFT (akhaliq, 4-step)", "MossForge's Turbo: stock Euler, 4 steps, CFG 1 — for the bf16 SFT model and finetunes.", False),
+     "turbo-2step": ("Draft profile (akhaliq, 2-step, experimental)", "Turbo LoRA for Generate's Draft profile: the fastest option, with softer detail. Also needs MOSS-Image SFT (bf16) and MossForge 0.2.29 or later.", False),
      "turbo-8step": ("8-step LoRA for SFT (lodestones lora_latest)", "The 8-step alternative at strength 0.7, stock Euler.", False),
      "turbo-base": ("Turbo LoRA for Base (lodestones, 8-step)", "Data-space DMD adapter bundle for the Base model.", False),
      "find-region": ("Find region (Edit)", "caption_grounding_2B finds what you name, WeVisOne-VL-4B outlines it — Edit's Find fills the mask.", False),
@@ -108,8 +109,14 @@ None, to start: Essentials makes images in 4 steps. Add these if you want them.
   one seed) it followed the 50-step picture closely and avoided the repeated textures the Turbo can make. A 1024×1024
   image took about 40 s including loading on an M2 Ultra, against 16 s for the Turbo; 50 steps take over 3 minutes. It
   is for the standard SFT model: we saw no clear gain on a merge, and it can't edit images.
+- **Draft profile (2 steps, experimental), 1.2 GB, plus MOSS-Image SFT (bf16).** The fastest option, for trying out
+  prompts: a 1024×1024 image took about 11 s including loading on an M2 Ultra, against 16 s for the 4-step Turbo. Detail
+  is softer. In our tests (one shopfront prompt, three seeds) all the lettering was readable. akhaliq
+  released this LoRA as an experiment for a different schedule; MossForge runs it with the Simple scheduler and shift 10,
+  which suits it better. Only tested at 1024×1024.
 
-Both need MossForge 0.2.28 or later for the switch and the profile.
+Remove stripes and High quality need MossForge 0.2.28 or later. **Draft needs 0.2.29 or later:** older versions run it with
+the wrong settings, and the picture smears.
 
 This is a mirror of third-party weights, not new models. Every file keeps its original licence (Apache-2.0, except the lineart model: MIT).
 
@@ -143,6 +150,7 @@ models/
 | `lora/nynxz/nynxz-destripe-sft` | [nynxz/MOSS-Image](https://huggingface.co/nynxz/MOSS-Image) `loras/moss_sft_destripe_top64_bf16.safetensors`, unchanged weights | Apache-2.0 |
 | `lora/visualinference/visualinference-student-sft` | [VisualInference/MOSS-Image-SFT-Turbo-MLX](https://huggingface.co/VisualInference/MOSS-Image-SFT-Turbo-MLX) `turbo_student.safetensors`, unchanged weights | Apache-2.0 |
 | `lora/akhaliq/akhaliq-4step-sft` | [akhaliq/MOSS-Image-SFT-4-steps](https://huggingface.co/akhaliq/MOSS-Image-SFT-4-steps) v2.0 | Apache-2.0 |
+| `lora/akhaliq/akhaliq-2step-sft` | [akhaliq/MOSS-Image-SFT-4-steps](https://huggingface.co/akhaliq/MOSS-Image-SFT-4-steps) `lora_2step.safetensors`, unchanged weights | Apache-2.0 |
 | `diffusion_models/moss_image_sft_akhaliq-4step-sft_int8_convrot*` | Made by MossForge: the akhaliq 4-step LoRA (v2.0) fused into SFT bf16 in fp32, then int8 ConvRot; runs on stock Euler, 4 steps, CFG 1 | Apache-2.0 |
 | `grounding/caption_grounding_2B/` | [ostris/caption_grounding_2B](https://huggingface.co/ostris/caption_grounding_2B) (Qwen3.5-2B fine-tune; model card included) | Apache-2.0 |
 | `segmentation/WeVisOne-VL-4B/` | [tencent/WeVisOne-VL-4B](https://huggingface.co/tencent/WeVisOne-VL-4B); `mask_decoder.safetensors` is its `mask_decoder.pt` converted, unchanged weights | Apache-2.0 (`LICENSE` included) |

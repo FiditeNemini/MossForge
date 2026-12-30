@@ -4,6 +4,8 @@ Signed, notarised releases of MossForge. Per-change detail is in the commit bodi
 
 ## 0.2.29 — 2026-12-31
 
+- **Draft profile download (experimental).** Get Models offers akhaliq's 2-step LoRA (1.2 GB, not ticked by default) for the
+  *Draft — fastest* profile. It needs this version or later; older ones run it with the wrong settings.
 - **Turbo recipes include the scheduler and shift.** Set them under Models → a Turbo LoRA → Turbo recipe. Two-step Turbos need
   Simple and shift 10. A Turbo LoRA exported from the Merge page now keeps its scheduler too.
 

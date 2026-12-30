@@ -15,7 +15,7 @@ plus the Qwen3.5 encoder + tokenizer and FLUX.2 VAE) is enough to generate. The 
 default) is what reference photos in Character Studio and Generate → Edit run through; it comes straight from its
 author's page, [chinoll/Moss-Image-Edit](https://huggingface.co/chinoll/Moss-Image-Edit), which states no licence for
 it, so check with the author before using it commercially. A copy already anywhere under `models/lora` counts as installed. SFT bf16, Base bf16, the akhaliq
-4-step and lodestones 8-step (`lora_latest`) LoRAs for SFT, and lodestones' Base Turbo are optional groups. Downloads need network access
+4-step, akhaliq 2-step (*Draft profile*, experimental) and lodestones 8-step (`lora_latest`) LoRAs for SFT, and lodestones' Base Turbo are optional groups. Downloads need network access
 (Settings → General → Network & server), skip files already there and verify every SHA-256. Big files come down in 32 MB pieces over
 8 connections at once (several times faster than one stream on most connections), and the progress line shows
 the speed and time left. **Cancel** — or a dropped connection, or quitting — keeps every finished piece: the

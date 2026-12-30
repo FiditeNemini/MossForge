@@ -9,7 +9,8 @@ guide and from measurements on an M2 Ultra; your Mac may be slower or faster.
   CFG 1, 1 MP. About 6–7 s at 512², well under a minute at 1024².
 - **An 8-step alternative:** *8 steps — lodestones* (SFT + lodestones `lora_latest` at 0.7, flow sampler). On
   text-heavy prompts akhaliq 4-step matched or beat it in our comparison, and it's faster.
-- **Previews while you iterate on a prompt:** *Draft — fastest* (akhaliq 2-step, exactly 2 steps), then switch up
+- **Previews while you iterate on a prompt:** *Draft — fastest* (akhaliq 2-step, exactly 2 steps; experimental, in **Get
+  Models** as *Draft profile*, with *MOSS-Image SFT (bf16)*), then switch up
   with **Lock seed** on to keep the composition.
 - **Better than Turbo without the long wait:** *High quality — 15 passes* (standard SFT only). About 40 s for 1024²,
   close to the 50-step picture. It needs two optional downloads; see below.
