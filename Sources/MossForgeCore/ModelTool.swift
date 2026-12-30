@@ -136,7 +136,7 @@ public struct ModelToolRequest: Sendable, Equatable {
             for spec in loras {
                 guard let d = ModelSidecar.read(for: spec.url)?.distill else { continue }
                 if d.route == .flow {
-                    out.distill = DistillInfo(steps: d.steps, route: .flow, cfg: d.cfg, shift: d.shift)
+                    out.distill = DistillInfo(steps: d.steps, route: .flow, cfg: d.cfg, shift: d.shift, schedule: d.schedule)
                 } else if let ds = d.dataSpace, let output {
                     let name = output.deletingPathExtension().lastPathComponent + "-dataspace.safetensors"
                     out.distill = DistillInfo(steps: d.steps, route: .dataSpace, cfg: d.cfg, shift: d.shift, dataSpace: name)
@@ -149,7 +149,8 @@ public struct ModelToolRequest: Sendable, Equatable {
             out = ModelSidecar(families: ModelSidecar.load(for: parent, isLoRA: false).families, strength: 1)
             what = "Extracted from \(sourceName) against \(parentName): rank \(rank) (\(cutoff)), \(precision.rawValue). Load it on \(parentName)."
         case .joinTurbo(let mix):
-            out = ModelSidecar(families: [.base, .sft], distill: DistillInfo(steps: mix.steps, route: .flow), strength: 1)
+            out = ModelSidecar(families: [.base, .sft], distill: DistillInfo(
+                steps: mix.steps, route: .flow, schedule: mix.schedule == .official ? nil : mix.schedule), strength: 1)
             what = "Turbo mix in one LoRA: \(mix.summary), CFG 1. Use it at strength 1."
         case .smartMerge(let plan):
             switch plan.product {

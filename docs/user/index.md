@@ -92,9 +92,13 @@ A Turbo LoRA runs a family's DiT in a few steps at CFG 1 (no negative prompt). T
 | `lora/lodestones/lodestones-8step-sft-latest` | SFT | 8 | flow Euler, shift 5, strength 0.7 (`lora_latest`) | lodestones/MOSS-Image-SFT-8-steps-dmd |
 | `lora/lodestones/lodestones-8step-base` | Base | 8 | data-space DMD (+ its own `-dataspace`, `-time_embedding`); flow Euler also works | lodestones/MOSS-Image-Base-8-steps-dmd |
 | `lora/akhaliq/akhaliq-4step-sft` | SFT | 4 | flow Euler, shift 5 — **the Turbo** (`--variant turbo`, server/MCP `"turbo"`) | akhaliq/MOSS-Image-SFT-4-steps (`moss_image_sft_4step_v2.0`) |
-| `lora/akhaliq/akhaliq-2step-sft` | SFT | 2 (exactly) | flow Euler, shift 5 — draft previews | same repo (`lora_2step` = `moss_image_sft_2step_v0.1`) |
+| `lora/akhaliq/akhaliq-2step-sft` | SFT | 2 | flow Euler, **Simple, shift 10** (experimental; set both under Models → Turbo recipe) | same repo (`lora_2step` = `moss_image_sft_2step_v0.1`) |
 
-Each LoRA's family, steps, route and adapter files live in its `<file>.mfmeta.json` sidecar (edited on the app's
+**Two steps** need the Simple scheduler and shift 10. The second step then lands on σ 0.909, a level the 4-step Turbos were
+trained on; at shift 5, or with the MOSS scheduler, small text garbles and detail smears. **Models → a Turbo LoRA → Turbo
+recipe** sets a LoRA's steps, scheduler and shift, and Generate follows them.
+
+Each LoRA's family, steps, scheduler, shift, route and adapter files live in its `<file>.mfmeta.json` sidecar (edited on the app's
 Models screen; without one they're guessed from the name: `sft`/`base`, `<n>step`, `<stem>-dataspace` siblings).
 
 ```sh

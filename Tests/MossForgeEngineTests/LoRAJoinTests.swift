@@ -74,7 +74,7 @@ struct LoRAJoinTests {
         let mix = TurboMix(loras: [LoRASpec(url: URL(fileURLWithPath: "/l/a.safetensors"), strength: 0.75)], steps: 6, schedule: .simple)
         let s = ModelToolRequest.outputSidecar(source: ModelSidecar(families: [.base]), operation: .joinTurbo(mix), precision: .float32, sourceName: "base").sidecar
         #expect(Set(s.families) == [.base, .sft] && s.strength == 1)
-        #expect(s.distill == DistillInfo(steps: 6, route: .flow))
+        #expect(s.distill == DistillInfo(steps: 6, route: .flow, schedule: .simple))
         #expect(s.notes?.contains("a 0.75 · Euler · Simple · 6 steps") == true)
         let empty = ModelToolRequest(input: URL(fileURLWithPath: "/b"), operation: .joinTurbo(TurboMix()), precision: .float32, output: URL(fileURLWithPath: "/o"))
         #expect(throws: EngineError.self) { try empty.validate() }

@@ -100,9 +100,13 @@ extension HelpCorpus {
             | `lora/lodestones/lodestones-8step-sft-latest` | SFT | 8 | flow Euler, shift 5, strength 0.7 (`lora_latest`) | lodestones/MOSS-Image-SFT-8-steps-dmd |
             | `lora/lodestones/lodestones-8step-base` | Base | 8 | data-space DMD (+ its own `-dataspace`, `-time_embedding`); flow Euler also works | lodestones/MOSS-Image-Base-8-steps-dmd |
             | `lora/akhaliq/akhaliq-4step-sft` | SFT | 4 | flow Euler, shift 5 — **the Turbo** (`--variant turbo`, server/MCP `"turbo"`) | akhaliq/MOSS-Image-SFT-4-steps (`moss_image_sft_4step_v2.0`) |
-            | `lora/akhaliq/akhaliq-2step-sft` | SFT | 2 (exactly) | flow Euler, shift 5 — draft previews | same repo (`lora_2step` = `moss_image_sft_2step_v0.1`) |
+            | `lora/akhaliq/akhaliq-2step-sft` | SFT | 2 | flow Euler, **Simple, shift 10** (experimental; set both under Models → Turbo recipe) | same repo (`lora_2step` = `moss_image_sft_2step_v0.1`) |
 
-            Each LoRA's family, steps, route and adapter files live in its `<file>.mfmeta.json` sidecar (edited on the app's
+            **Two steps** need the Simple scheduler and shift 10. The second step then lands on σ 0.909, a level the 4-step Turbos were
+            trained on; at shift 5, or with the MOSS scheduler, small text garbles and detail smears. **Models → a Turbo LoRA → Turbo
+            recipe** sets a LoRA's steps, scheduler and shift, and Generate follows them.
+
+            Each LoRA's family, steps, scheduler, shift, route and adapter files live in its `<file>.mfmeta.json` sidecar (edited on the app's
             Models screen; without one they're guessed from the name: `sft`/`base`, `<n>step`, `<stem>-dataspace` siblings).
 
             ```sh
@@ -924,8 +928,8 @@ extension HelpCorpus {
             ## The Turbo LoRA
 
             **Turbo LoRA from the Turbo mix** joins the LoRAs in the test images' Turbo mix into one file with their strengths
-            built in, so you use it at strength 1. Nothing is approximated: it makes the same change as the separate files. A LoRA
-            can't hold sampler settings, so set the sampler, scheduler, steps and CFG 1 yourself; its notes list them. LoKr and
+            built in, so you use it at strength 1. Nothing is approximated: it makes the same change as the separate files. Its recipe
+            (steps and scheduler, at CFG 1) is saved beside it, so Generate runs it the same way; Euler a isn't saved. LoKr and
             LoHa files can't be joined.
 
             """#
@@ -1678,7 +1682,7 @@ extension HelpCorpus {
 
             **Flow-route Turbo LoRAs** (akhaliq's 4- and 2-step, lodestones' Base LoRA used alone) need no
             special sampler: the LoRA on the stock flow-Euler sampler at CFG 1, shift 5, with the 4- or 2-step
-            official grid. Each LoRA's sidecar records its route, steps and family (SFT or Base).
+            official grid. Each LoRA's sidecar records its route, steps, shift, scheduler (`distill.schedule`, absent = official) and family (SFT or Base).
 
             **15-pass hybrid Turbo** (`moss-mlx generate --hybrid-turbo student.safetensors`; in the app, the *High quality* profile, for stock SFT by file name — `StockSFT` — and a LoRA whose sidecar says `hybridStudent`):
             a student LoRA (VisualInference/MOSS-Image-SFT-Turbo-MLX, Apache-2.0) draws the composition and the full

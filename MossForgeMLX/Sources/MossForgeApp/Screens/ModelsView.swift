@@ -492,7 +492,16 @@ private struct ModelInspector: View {
                         .font(.caption).foregroundStyle(.orange)
                 }
             } else {
-                Text("Runs on the stock flow-Euler sampler at CFG 1, shift \(sidecar.distill?.shift ?? 5, specifier: "%.0f").")
+                Picker("Scheduler", selection: Binding(
+                    get: { sidecar.distill?.schedule ?? .official }, set: { sidecar.distill?.schedule = $0 == .official ? nil : $0 })
+                ) {
+                    ForEach(MossScheduleKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .tweakable("models.inspector.recipe.scheduler")
+                Stepper("Shift: \(sidecar.distill?.shift ?? 5, specifier: "%.0f")", value: Binding(
+                    get: { sidecar.distill?.shift ?? 5 }, set: { sidecar.distill?.shift = $0 }), in: 1...20)
+                    .tweakable("models.inspector.recipe.shift")
+                Text("Runs on the stock flow-Euler sampler at CFG 1. Two-step Turbos need Simple and shift 10.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }

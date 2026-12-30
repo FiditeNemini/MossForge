@@ -188,10 +188,6 @@ do {
                 if let explicitSteps { request.steps = explicitSteps }
             }
         }
-        if let name = option("--schedule") {
-            guard let kind = MossScheduleKind(rawValue: name) else { print(usage); exit(2) }
-            request.schedule = kind
-        }
         request.ancestral = args.contains("--ancestral")
         // --blend file@ratio@sftShare (repeatable): a merge built in memory. Without --sft-level it's the plain
         // weighted average, whose SFT level is Σ ratio · share.
@@ -220,6 +216,11 @@ do {
             let explicitSteps = option("--steps").flatMap(Int.init)
             request.apply(spec)
             if let explicitSteps { request.steps = explicitSteps }
+        }
+        // After --distill: an explicit choice wins over the recipe's.
+        if let name = option("--schedule") {
+            guard let kind = MossScheduleKind(rawValue: name) else { print(usage); exit(2) }
+            request.schedule = kind
         }
         // The 15-pass Turbo: student LoRA for the composition, the full model for lettering and detail.
         if let student = option("--hybrid-turbo").map(loraSpec) {

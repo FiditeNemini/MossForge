@@ -75,6 +75,6 @@ it to be weaker than the full merge.
 ## The Turbo LoRA
 
 **Turbo LoRA from the Turbo mix** joins the LoRAs in the test images' Turbo mix into one file with their strengths
-built in, so you use it at strength 1. Nothing is approximated: it makes the same change as the separate files. A LoRA
-can't hold sampler settings, so set the sampler, scheduler, steps and CFG 1 yourself; its notes list them. LoKr and
+built in, so you use it at strength 1. Nothing is approximated: it makes the same change as the separate files. Its recipe
+(steps and scheduler, at CFG 1) is saved beside it, so Generate runs it the same way; Euler a isn't saved. LoKr and
 LoHa files can't be joined.

@@ -2,6 +2,11 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.29 — 2026-12-31
+
+- **Turbo recipes include the scheduler and shift.** Set them under Models → a Turbo LoRA → Turbo recipe. Two-step Turbos need
+  Simple and shift 10. A Turbo LoRA exported from the Merge page now keeps its scheduler too.
+
 ## 0.2.28 — 2026-12-29
 
 - **Remove stripes.** MOSS-Image SFT leaves faint vertical stripes in skies, walls and backdrops. A 2 MB optional

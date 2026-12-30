@@ -32,9 +32,12 @@ public struct DistillInfo: Sendable, Codable, Equatable {
     public var shift: Double
     public var dataSpace: String?
     public var timeEmbedding: String?
+    /// How the flow route spaces its steps; `nil` = MOSS's own (`.official`). Optional, so older sidecars still read.
+    public var schedule: MossScheduleKind?
 
     public init(
-        steps: Int, route: DistillRoute, cfg: Double = 1, shift: Double = 5, dataSpace: String? = nil, timeEmbedding: String? = nil
+        steps: Int, route: DistillRoute, cfg: Double = 1, shift: Double = 5, dataSpace: String? = nil, timeEmbedding: String? = nil,
+        schedule: MossScheduleKind? = nil
     ) {
         self.steps = steps
         self.route = route
@@ -42,6 +45,7 @@ public struct DistillInfo: Sendable, Codable, Equatable {
         self.shift = shift
         self.dataSpace = dataSpace
         self.timeEmbedding = timeEmbedding
+        self.schedule = schedule
     }
 
     /// A DiT that is already few-step but has no sidecar recipe (Generate → Turbo → "None — model is
@@ -167,8 +171,13 @@ public struct DistillSpec: Sendable, Equatable, Codable {
     public var shift: Double
     public var dataSpace: URL?
     public var timeEmbedding: URL?
+    /// `nil` = MOSS's own step spacing.
+    public var schedule: MossScheduleKind?
 
-    public init(lora: LoRASpec?, route: DistillRoute, steps: Int, cfg: Double = 1, shift: Double = 5, dataSpace: URL? = nil, timeEmbedding: URL? = nil) {
+    public init(
+        lora: LoRASpec?, route: DistillRoute, steps: Int, cfg: Double = 1, shift: Double = 5, dataSpace: URL? = nil, timeEmbedding: URL? = nil,
+        schedule: MossScheduleKind? = nil
+    ) {
         self.lora = lora
         self.route = route
         self.steps = steps
@@ -176,6 +185,7 @@ public struct DistillSpec: Sendable, Equatable, Codable {
         self.shift = shift
         self.dataSpace = dataSpace
         self.timeEmbedding = timeEmbedding
+        self.schedule = schedule
     }
 
     /// `nil` when the data-space route is missing an adapter name.
@@ -186,7 +196,7 @@ public struct DistillSpec: Sendable, Equatable, Codable {
         if info.route == .dataSpace && (ds == nil || te == nil) { return nil }
         self.init(
             lora: LoRASpec(url: lora, strength: strength), route: info.route, steps: info.steps, cfg: info.cfg,
-            shift: info.shift, dataSpace: ds, timeEmbedding: te)
+            shift: info.shift, dataSpace: ds, timeEmbedding: te, schedule: info.schedule)
     }
 }
 
@@ -196,17 +206,20 @@ extension DistillSpec {
     public init?(builtInto model: URL, info: DistillInfo) {
         let ds = info.dataSpace.map { model.deletingLastPathComponent().appendingPathComponent($0) }
         if info.route == .dataSpace && ds == nil { return nil }
-        self.init(lora: nil, route: info.route, steps: info.steps, cfg: info.cfg, shift: info.shift, dataSpace: ds, timeEmbedding: nil)
+        self.init(
+            lora: nil, route: info.route, steps: info.steps, cfg: info.cfg, shift: info.shift, dataSpace: ds, timeEmbedding: nil,
+            schedule: info.schedule)
     }
 }
 
 extension GenerationRequest {
-    /// Run with a distillation LoRA: its steps, CFG (1, so no negative pass) and sampler.
+    /// Run with a distillation LoRA: its steps, CFG (1, so no negative pass), sampler and step spacing.
     public mutating func apply(_ spec: DistillSpec) {
         distill = spec
         steps = spec.steps
         cfg = spec.cfg
         shift = spec.shift
+        schedule = spec.schedule ?? .official
         sampler = spec.route == .dataSpace ? .dataSpaceDMD : .flowEuler
         negativePrompt = ""
     }

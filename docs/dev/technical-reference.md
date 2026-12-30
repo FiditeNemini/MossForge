@@ -171,7 +171,7 @@ are the official 8-step shift-5 timesteps.
 
 **Flow-route Turbo LoRAs** (akhaliq's 4- and 2-step, lodestones' Base LoRA used alone) need no
 special sampler: the LoRA on the stock flow-Euler sampler at CFG 1, shift 5, with the 4- or 2-step
-official grid. Each LoRA's sidecar records its route, steps and family (SFT or Base).
+official grid. Each LoRA's sidecar records its route, steps, shift, scheduler (`distill.schedule`, absent = official) and family (SFT or Base).
 
 **15-pass hybrid Turbo** (`moss-mlx generate --hybrid-turbo student.safetensors`; in the app, the *High quality* profile, for stock SFT by file name — `StockSFT` — and a LoRA whose sidecar says `hybridStudent`):
 a student LoRA (VisualInference/MOSS-Image-SFT-Turbo-MLX, Apache-2.0) draws the composition and the full

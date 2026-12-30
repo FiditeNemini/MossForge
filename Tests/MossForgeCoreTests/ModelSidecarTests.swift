@@ -50,6 +50,23 @@ struct ModelSidecarTests {
         #expect(ModelSidecar.read(for: lora)?.families == [.sft, .base])  // stored in a stable order
     }
 
+    @Test func aRecipeCanNameItsScheduler() throws {
+        // Two steps only work with Simple at shift 10: the second lands on σ 0.909, a level the 4-step Turbos know.
+        let json = #"{"families":["sft"],"distill":{"steps":2,"route":"flow","cfg":1,"shift":10,"schedule":"simple"}}"#
+        let info = try #require(try JSONDecoder().decode(ModelSidecar.self, from: Data(json.utf8)).distill)
+        let lora = URL(fileURLWithPath: "/l/x.safetensors")
+        var r = GenerationRequest(prompt: "p", variant: .sft)
+        r.apply(try #require(DistillSpec(lora: lora, info: info)))
+        #expect(r.steps == 2 && r.shift == 10 && r.schedule == .simple)
+        #expect(DistillSpec(builtInto: lora, info: info)?.schedule == .simple)
+
+        // Recipes saved before this have no scheduler: MOSS's own.
+        let old = #"{"families":["sft"],"distill":{"steps":4,"route":"flow","cfg":1,"shift":5}}"#
+        let four = try #require(try JSONDecoder().decode(ModelSidecar.self, from: Data(old.utf8)).distill)
+        r.apply(try #require(DistillSpec(lora: lora, info: four)))
+        #expect(four.schedule == nil && r.schedule == .official)
+    }
+
     @Test func aLoRAsStrengthRangeIsSavedAndDefaultsToPlusMinusTwo() throws {
         // Generate's strength slider spans the LoRA's range; ±2 unless the Models screen sets one.
         var s = ModelSidecar(families: [.sft])
