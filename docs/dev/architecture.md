@@ -190,6 +190,10 @@ either line at once and its job never starts.
 base64 `image` or a finished `job`, never a path) — stages the source in a scratch folder as
 `GenerationRequest.references[0]`, sizes the output from the source unless the client gave one, refuses a request
 with no active LoRA, and runs as job kind `edit`. `pixelSize` and `sourceImage` are shared with upscale/caption.
+`remove_stripes` and `profile: "high"` follow the app's rules for stock SFT add-ons in `StockSFTAddOn` (tested): the server
+always runs the layout's SFT model, so that file must pass `StockSFT.matches` and the LoRA must be installed. Where the
+app hides a control, the server refuses with a 400; `/v1/moss/options` gives the same reason. Both are off by default
+so existing clients keep their images.
 `mcp/` is the Python MCP bridge that submits jobs and polls them with progress (`edit_image` → the edit route).
 
 ## App

@@ -118,6 +118,25 @@ None, to start: Essentials makes images in 4 steps. Add these if you want them.
 Remove stripes and High quality need MossForge 0.2.28 or later. **Draft needs 0.2.29 or later:** older versions run it with
 the wrong settings, and the picture smears.
 
+## Using the 2-step LoRA in other apps
+
+`lora/akhaliq/akhaliq-2step-sft.safetensors` is an ordinary LoRA in the ComfyUI key layout, so apps that load MOSS-Image LoRAs
+should be able to use it. We have only run it in MossForge. MossForge reads its settings from the `.mfmeta.json` file beside
+it; other apps ignore that file, so set these yourself:
+
+| Setting | Value |
+|---|---|
+| Model | MOSS-Image SFT |
+| Steps | 2 |
+| Sampler | Euler |
+| Scheduler | Simple |
+| Shift | 10 |
+| CFG | 1 |
+| LoRA strength | 1.0 |
+
+Shift matters most. MOSS-Image normally uses 5, and at 2 steps that garbles small text. In ComfyUI, shift is usually set with
+a separate model sampling node.
+
 This is a mirror of third-party weights, not new models. Every file keeps its original licence (Apache-2.0, except the lineart model: MIT).
 
 | Group | Contents | Size | Default |

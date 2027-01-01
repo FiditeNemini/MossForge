@@ -57,7 +57,8 @@ image is brightened or colour-graded. **Remove stripes** (Generate → Sampling)
 them 36–93% weaker in our six test scenes, with no visible change to the picture and no extra time. Tick *Remove stripes
 (Destripe)* in **Models → Get Models** (2 MB); the switch is then on by default. It appears only for the standard SFT models,
 because merges may already have a similar fix built in. It stays out of the way if you add another debanding LoRA
-yourself, and is off while editing with reference images.
+yourself, and is off while editing with reference images. Over the [server and MCP](index.md#resident-server--mcp) it is off
+unless a request asks for it.
 
 ## Steps
 

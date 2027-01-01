@@ -44,6 +44,8 @@ def generation_body(
     slg: str | dict[str, Any] | None = None,
     loras: list[dict[str, Any]] | None = None,
     n: int | None = None,
+    remove_stripes: bool | None = None,
+    profile: str | None = None,
 ) -> dict[str, Any]:
     """The JSON body for ``/v1/moss/generate`` and ``/v1/moss/jobs``, omitting unset fields (server
     defaults apply). Exactly one of ``prompt`` / ``layout`` (a USERGUIDE layout object)."""
@@ -62,6 +64,8 @@ def generation_body(
         "slg": slg,
         "loras": loras,
         "n": n,
+        "remove_stripes": remove_stripes,
+        "profile": profile,
     }
     body.update({k: v for k, v in optional.items() if v not in (None, [])})
     return body

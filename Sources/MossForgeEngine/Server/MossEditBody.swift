@@ -46,6 +46,10 @@ public struct MossEditBody: Decodable, Sendable {
     public func makeRequest(
         body: MossGenerationBody, modelsDirectory: URL, reference: URL, sourceWidth: Int, sourceHeight: Int
     ) throws -> GenerationRequest {
+        // As in the app: the 15-pass recipe can't edit, and Destripe is untested on edits.
+        for (on, addOn) in [(body.highQuality, StockSFTAddOn.highQuality), (body.removeStripes, .removeStripes)] where on {
+            throw EngineError.invalidRequest("\(addOn.title) can't be used for edits")
+        }
         guard body.loras.contains(where: { $0.strength != 0 }) else {
             throw EngineError.invalidRequest(
                 "an edit needs an edit LoRA in 'loras' (one trained in Train → Edit, or a community MOSS edit LoRA)")

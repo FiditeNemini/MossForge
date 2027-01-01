@@ -45,6 +45,11 @@ def test_generation_body_omits_unset_fields_and_needs_one_source() -> None:
         "layout": {"items": []},
         "variant": "turbo",
     }
+    assert generation_body("x", remove_stripes=True, profile="high") == {
+        "prompt": "x",
+        "remove_stripes": True,
+        "profile": "high",
+    }
     with pytest.raises(ValueError):
         generation_body()
     with pytest.raises(ValueError):
@@ -322,6 +327,10 @@ def test_end_to_end_against_mossforge_serve(
         client.generate(generation_body("a fox", width=500))
     with pytest.raises(MossForgeError, match="turbo runs without CFG"):
         client.generate(generation_body("a fox", variant="turbo", guidance_scale=3))
+    for option in ({"remove_stripes": True}, {"profile": "high"}):  # no models folder here
+        with pytest.raises(MossForgeError, match="standard SFT model"):
+            client.generate(generation_body("a fox", **option))
+    assert client.options()["generate"]["remove_stripes"]["available"] is False
     assert json.loads(client.enhance("summer sale", layout=True))["items"]
 
     # The job flow the tools use: submit → poll (progress) → save. (Driven directly: progress
@@ -341,6 +350,27 @@ def test_end_to_end_against_mossforge_serve(
     gen_job = client.status()["jobs"][0]["id"]
     with pytest.raises(MossForgeError, match="edit LoRA"):
         client.submit_edit(edit_body("make it night", job_id=gen_job))
+
+
+@pytest.mark.parametrize(
+    ("args", "sent"),
+    [
+        ({}, {"variant": "turbo"}),
+        ({"remove_stripes": True}, {"variant": "turbo", "remove_stripes": True}),
+        # High quality is an SFT recipe: this tool's Turbo default must not be sent with it …
+        ({"profile": "high"}, {"profile": "high"}),
+        # … but a variant the caller chose is, so the server can refuse it.
+        ({"profile": "high", "variant": "turbo"}, {"profile": "high", "variant": "turbo"}),
+    ],
+)
+def test_generate_image_sends_the_standard_sft_options(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, args: dict[str, object], sent: dict[str, object]
+) -> None:
+    fake = FakeJobServer(running_polls=0)
+    monkeypatch.setattr(server, "_client", lambda: mock_client(fake))
+    monkeypatch.setenv("MOSSFORGE_OUTPUT_DIR", str(tmp_path))
+    asyncio.run(server.mcp.call_tool("generate_image", {"prompt": "a fox", **args}))
+    assert fake.submitted == {"prompt": "a fox", "width": 1024, "height": 1024, **sent}
 
 
 def test_caption_body_needs_exactly_one_source() -> None:

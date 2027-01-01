@@ -333,9 +333,25 @@ Routes: `GET /health`, `/v1/status`, `/v1/models`, `/v1/moss/options`, `/v1/moss
 an earlier job's; see [editing](editing.md)). Body: `prompt` **or**
 `layout` (JSON object), `variant` (sft | turbo | base), `size`/`width`/`height`, `n`, `steps`,
 `guidance_scale`, `shift`, `seed`, `slg` (`official` | `off` | object), `loras` (`path`, `strength`,
-`blocks`). One job at a time; models unload after `--idle-unload` minutes;
+`blocks`), `remove_stripes`, `profile` (both below). One job at a time; models unload after `--idle-unload` minutes;
 `--residency auto|keepLoaded|saveMemory` is Settings → Memory (default `auto`).
 `--merge-turbo` (also on `generate`) is Settings → Speed: the Turbo LoRA is merged into the model as it loads.
+
+**Remove stripes and High quality.** Both are off unless a request asks for them, so scripts written for earlier versions
+get the same images as before (in the app, Remove stripes is on by default once it's downloaded).
+
+```sh
+curl -s -X POST http://127.0.0.1:7860/v1/moss/generate -d '{"prompt":"a lighthouse at dusk","variant":"turbo","remove_stripes":true}' -o a.png
+curl -s -X POST http://127.0.0.1:7860/v1/moss/generate -d '{"prompt":"a lighthouse at dusk","profile":"high"}' -o b.png
+```
+
+- `"remove_stripes": true` works with `sft`, `turbo` and `"profile": "high"`.
+- `"profile": "high"` is the 15-pass recipe. It always runs on SFT with its own steps, so leave out `variant` (or send
+  `sft`), `steps`, `guidance_scale`, `shift` and `slg`.
+- Both need the standard SFT model and their own download in Get Models, and neither works for edits. A request that
+  can't run gets a `400` that says why.
+- `GET /v1/moss/options` → `generate` shows what this Mac has: `remove_stripes.available` and `profiles[].available`, with
+  `unavailable_reason` when it's `false`.
 
 **Who can use it.** Only this Mac, unless you start it with `--lan` (in the app: Settings → General → Network & server →
 Allow network access). Other devices then need the **access token**, sent as `Authorization: Bearer <token>`; in

@@ -30,22 +30,27 @@ and this forwards tool calls to it over loopback HTTP.
 | `enhance_prompt` | Expand a short idea into a detailed prompt, or (`layout: true`) a JSON layout prompt. |
 | `list_models` | Checkpoints, encoder, VAE, LoRAs, DMD sampler (`id`, `kind`). |
 | `list_loras` | LoRAs with `rank`. |
-| `generation_options` | Variants with defaults, ranges, SLG and LoRA block syntax. |
+| `generation_options` | Variants with defaults, ranges, SLG and LoRA block syntax, and whether `profile: "high"` and `remove_stripes` are available (`available`, and `unavailable_reason` if not). |
 | `mossforge_status` | Queue depth, the running job's stage, recent jobs. |
 
 `generate_image` parameters (all optional, but exactly one of `prompt` / `layout`):
 
 | Parameter | Values | Default |
 |---|---|---|
-| `variant` | `turbo` (8 steps, no CFG, ~1 min at 1024²) · `sft` (50 steps, CFG 3, ~5 min) · `base` | `turbo` |
+| `variant` | `turbo` (4 steps, no CFG, ~25 s at 1024²) · `sft` (50 steps, CFG 3, ~5 min) · `base` | `turbo` |
 | `layout` | USERGUIDE layout object — `abs_centralized` `yxyx` boxes, origin at the canvas centre | — |
 | `aspect_ratio` + `long_side` | `"16:9"`, … · 256–4096 | `1:1` · `MOSSFORGE_DEFAULT_SIZE` |
 | `width`, `height` | 256–4096, multiples of 16 | — |
-| `steps` | Turbo 1–8; SFT/Base 1–200 | 8 / 50 |
+| `steps` | Turbo 1–8; SFT/Base 1–200 | 4 / 50 |
 | `guidance_scale`, `negative_prompt`, `shift` | SFT/Base only | 3 · recommended tags · 5 |
 | `slg` | `official` (skip block 22 in the negative branch) · `off` | `official` |
 | `seed` | ≥ 0 | random |
 | `loras` | `[{"path": "lora/x.safetensors", "strength": 0.8, "blocks": "21-41"}]` | — |
+| `profile` | `high` = High quality, 15 passes: near the 50-step picture in about a fifth of the time. Fixed recipe: leave out `variant`, `steps`, `guidance_scale`, `shift`, `slg` | — |
+| `remove_stripes` | `true` clears SFT's faint vertical stripes (`turbo`, `sft` or `profile: "high"`) | `false` |
+
+`profile` and `remove_stripes` work only with the standard SFT model, each needs an optional download (Models → Get Models),
+and neither works in `edit_image`. What can't run is refused with the reason.
 
 `blocks`: `"21-41"` applies the LoRA only to those DiT blocks; `"0-20=0,21-41=0.5,other=0"` weights
 ranges (unlisted blocks stay 1). Kijai's SFT banding fix = his SFT LoRA at `-0.5`, blocks `21-41`.

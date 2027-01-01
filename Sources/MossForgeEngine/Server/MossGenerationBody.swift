@@ -11,8 +11,10 @@ import MossForgeCore
 ///  "variant": "sft" | "base" | "turbo", "size": "1024x1024" | "width"/"height", "n": 1,
 ///  "steps": 50, "guidance_scale": 3, "shift": 5, "seed": 42,
 ///  "slg": "official" | "off" | {"uncond_skip_layers": [22], "layers": [], "scale": 0, "start": 0, "stop": 1},
-///  "loras": [{"path": "lora/kijai/x.safetensors", "strength": -0.5, "blocks": "21-41"}]}
+///  "loras": [{"path": "lora/kijai/x.safetensors", "strength": -0.5, "blocks": "21-41"}],
+///  "remove_stripes": false, "profile": "high"}
 /// ```
+/// `remove_stripes` and `profile` are for the standard SFT model only (`StockSFTAddOn`) and off unless asked for.
 /// `GET /v1/moss/options` lists the choices and ranges.
 public struct MossGenerationBody: Sendable, Equatable {
     public struct LoRA: Sendable, Equatable {
@@ -34,6 +36,10 @@ public struct MossGenerationBody: Sendable, Equatable {
     public var seed: UInt64?
     public var slg: SkipLayerGuidance?
     public var loras: [LoRA]
+    /// Add Destripe (standard SFT model only). Off by default, so existing clients keep getting the same images.
+    public var removeStripes: Bool
+    /// `"profile": "high"`: the 15-pass recipe, with its own steps, CFG, shift and SLG.
+    public var highQuality: Bool
     /// Edit routes: how the edit LoRA sees the source (`edit_layout`; absent = from the LoRA's metadata).
     public var editLayout: MossEditLayout?
 
@@ -106,6 +112,34 @@ public struct MossGenerationBody: Sendable, Equatable {
         shift = try double("shift")
         if let shift, !Self.shiftRange.contains(shift) { throw EngineError.invalidRequest("'shift' must be 0.1…20") }
         seed = try value("seed", NSNumber.self).map { $0.uint64Value }
+
+        // JSON 0 and 1 also cast to Bool, so check for a real one.
+        if let raw = obj["remove_stripes"], !(raw is NSNull) {
+            guard CFGetTypeID(raw as CFTypeRef) == CFBooleanGetTypeID(), let on = raw as? Bool else {
+                throw EngineError.invalidRequest("'remove_stripes' must be true or false")
+            }
+            removeStripes = on
+        } else {
+            removeStripes = false
+        }
+        if removeStripes, v == .base { throw EngineError.invalidRequest("Remove stripes is for the standard SFT model, not base") }
+        if let name = try value("profile", String.self) {
+            guard name.lowercased() == StockSFTAddOn.highQualityProfile else {
+                throw EngineError.invalidRequest("unknown profile '\(name)' (\(StockSFTAddOn.highQualityProfile))")
+            }
+            // The recipe is fixed: say so rather than ignore what the client asked for.
+            let given = [
+                ("variant", v != .sft), ("steps", steps != nil), ("guidance_scale", cfg != nil), ("shift", shift != nil),
+                ("slg", obj["slg"].map { !($0 is NSNull) } ?? false),
+            ].filter(\.1).map { "'\($0.0)'" }
+            guard given.isEmpty else {
+                throw EngineError.invalidRequest(
+                    "the High quality profile is a fixed recipe on the SFT model: leave out \(given.joined(separator: ", "))")
+            }
+            highQuality = true
+        } else {
+            highQuality = false
+        }
         if let name = try value("edit_layout", String.self), name.lowercased() != "auto" {
             guard let layout = MossEditLayout(name: name) else {
                 throw EngineError.invalidRequest(
@@ -144,6 +178,9 @@ public struct MossGenerationBody: Sendable, Equatable {
         }
     }
 
+    /// Denoising steps the request will run, for job progress.
+    var plannedSteps: Int { highQuality ? StockSFTAddOn.highQualitySteps : steps ?? variant.defaults.steps }
+
     /// A relative `.safetensors` path that can't leave the folder it's resolved against.
     static func isContainedID(_ path: String) -> Bool {
         guard !path.hasPrefix("/"), path.hasSuffix(".safetensors") else { return false }
@@ -165,6 +202,15 @@ public struct MossGenerationBody: Sendable, Equatable {
             let url = root.appendingPathComponent(l.path)
             guard FileManager.default.fileExists(atPath: url.path) else { throw EngineError.invalidRequest("no LoRA at '\(l.path)'") }
             return LoRASpec(url: url, strength: l.strength, blocks: l.blocks.flatMap(LoRABlockWeights.init(parsing:)))
+        }
+        if highQuality {
+            try StockSFTAddOn.highQuality.require(in: modelsDirectory)
+            r.apply(HybridTurboSpec(student: LoRASpec(url: StockSFTAddOn.highQuality.lora(in: modelsDirectory))))
+        }
+        if removeStripes {
+            try StockSFTAddOn.removeStripes.require(in: modelsDirectory)
+            r.loras = StockSFT.removingStripes(
+                from: r.loras, destripe: StockSFTAddOn.removeStripes.lora(in: modelsDirectory), pixels: r.width * r.height)
         }
         try r.validate()
         return r

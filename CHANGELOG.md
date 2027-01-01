@@ -2,6 +2,14 @@
 
 Signed, notarised releases of MossForge. Per-change detail is in the commit bodies (`git log`).
 
+## 0.2.30 — 2027-01-02
+
+- **Remove stripes and High quality over the server and MCP.** Send `"remove_stripes": true` or `"profile": "high"`
+  (15 passes), or use the same arguments of the MCP tool `generate_image`. As in the app, they need the standard SFT model
+  and their optional downloads, and they can't be used for edits; a request that can't run is refused with the reason.
+- **Both are off by default on the server,** so existing scripts get the same images as before.
+- **`GET /v1/moss/options` shows whether each one is available** on your Mac, and if not, why.
+
 ## 0.2.29 — 2026-12-31
 
 - **Draft profile download (experimental).** Get Models offers akhaliq's 2-step LoRA (1.2 GB, not ticked by default) for the

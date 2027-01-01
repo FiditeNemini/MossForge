@@ -341,9 +341,25 @@ extension HelpCorpus {
             an earlier job's; see [editing](editing.md)). Body: `prompt` **or**
             `layout` (JSON object), `variant` (sft | turbo | base), `size`/`width`/`height`, `n`, `steps`,
             `guidance_scale`, `shift`, `seed`, `slg` (`official` | `off` | object), `loras` (`path`, `strength`,
-            `blocks`). One job at a time; models unload after `--idle-unload` minutes;
+            `blocks`), `remove_stripes`, `profile` (both below). One job at a time; models unload after `--idle-unload` minutes;
             `--residency auto|keepLoaded|saveMemory` is Settings → Memory (default `auto`).
             `--merge-turbo` (also on `generate`) is Settings → Speed: the Turbo LoRA is merged into the model as it loads.
+
+            **Remove stripes and High quality.** Both are off unless a request asks for them, so scripts written for earlier versions
+            get the same images as before (in the app, Remove stripes is on by default once it's downloaded).
+
+            ```sh
+            curl -s -X POST http://127.0.0.1:7860/v1/moss/generate -d '{"prompt":"a lighthouse at dusk","variant":"turbo","remove_stripes":true}' -o a.png
+            curl -s -X POST http://127.0.0.1:7860/v1/moss/generate -d '{"prompt":"a lighthouse at dusk","profile":"high"}' -o b.png
+            ```
+
+            - `"remove_stripes": true` works with `sft`, `turbo` and `"profile": "high"`.
+            - `"profile": "high"` is the 15-pass recipe. It always runs on SFT with its own steps, so leave out `variant` (or send
+              `sft`), `steps`, `guidance_scale`, `shift` and `slg`.
+            - Both need the standard SFT model and their own download in Get Models, and neither works for edits. A request that
+              can't run gets a `400` that says why.
+            - `GET /v1/moss/options` → `generate` shows what this Mac has: `remove_stripes.available` and `profiles[].available`, with
+              `unavailable_reason` when it's `false`.
 
             **Who can use it.** Only this Mac, unless you start it with `--lan` (in the app: Settings → General → Network & server →
             Allow network access). Other devices then need the **access token**, sent as `Authorization: Bearer <token>`; in
@@ -439,7 +455,8 @@ extension HelpCorpus {
             them 36–93% weaker in our six test scenes, with no visible change to the picture and no extra time. Tick *Remove stripes
             (Destripe)* in **Models → Get Models** (2 MB); the switch is then on by default. It appears only for the standard SFT models,
             because merges may already have a similar fix built in. It stays out of the way if you add another debanding LoRA
-            yourself, and is off while editing with reference images.
+            yourself, and is off while editing with reference images. Over the [server and MCP](index.md#resident-server--mcp) it is off
+            unless a request asks for it.
 
             ## Steps
 
@@ -1396,6 +1413,10 @@ extension HelpCorpus {
             base64 `image` or a finished `job`, never a path) — stages the source in a scratch folder as
             `GenerationRequest.references[0]`, sizes the output from the source unless the client gave one, refuses a request
             with no active LoRA, and runs as job kind `edit`. `pixelSize` and `sourceImage` are shared with upscale/caption.
+            `remove_stripes` and `profile: "high"` follow the app's rules for stock SFT add-ons in `StockSFTAddOn` (tested): the server
+            always runs the layout's SFT model, so that file must pass `StockSFT.matches` and the LoRA must be installed. Where the
+            app hides a control, the server refuses with a 400; `/v1/moss/options` gives the same reason. Both are off by default
+            so existing clients keep their images.
             `mcp/` is the Python MCP bridge that submits jobs and polls them with progress (`edit_image` → the edit route).
 
             ## App

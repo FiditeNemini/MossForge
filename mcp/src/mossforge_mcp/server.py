@@ -180,7 +180,8 @@ def list_loras() -> list[dict[str, Any]]:
 @mcp.tool()
 def generation_options() -> dict[str, Any]:
     """What generate_image accepts on this server: variants with their defaults (steps, guidance,
-    shift), size/step/guidance ranges, SLG and LoRA block syntax — and what upscale_image accepts
+    shift), size/step/guidance ranges, SLG and LoRA block syntax, whether profile "high" and
+    remove_stripes are available (and if not, why) — and what upscale_image accepts
     (methods, installed ESRGAN files, softening, colour fix, defaults). Call it once when unsure."""
     return _client().options()
 
@@ -277,6 +278,22 @@ async def generate_image(
         int | None, Field(ge=0, description="Fix for reproducible results; omit for random.")
     ] = None,
     loras: Annotated[list[LoRA] | None, Field(description="LoRAs to apply (see list_loras).")] = None,
+    profile: Annotated[
+        Literal["high"] | None,
+        Field(
+            description='"high": High quality, 15 passes — close to "sft" at 50 steps in about a fifth of '
+            "the time. A fixed recipe on the standard SFT model: leave out variant, steps, guidance_scale, "
+            "shift and slg. Needs an optional download (see generation_options)."
+        ),
+    ] = None,
+    remove_stripes: Annotated[
+        bool,
+        Field(
+            description="Clear the faint vertical stripes SFT leaves in skies, walls and backdrops; no extra "
+            'time. Works with "turbo", "sft" and profile "high", not "base". Needs an optional download '
+            "(see generation_options)."
+        ),
+    ] = False,
 ) -> list[Any]:
     """Generate an image locally with MOSS-Image on the MossForge server.
 
@@ -294,7 +311,8 @@ async def generate_image(
     body = generation_body(
         prompt,
         layout=layout,
-        variant=variant or "turbo",
+        # High quality is an SFT recipe, so this tool's Turbo default doesn't apply to it.
+        variant=variant or (None if profile else "turbo"),
         width=width,
         height=height,
         steps=steps,
@@ -304,6 +322,8 @@ async def generate_image(
         shift=shift,
         slg=slg,
         loras=[lora.model_dump(exclude_none=True) for lora in loras] if loras else None,
+        remove_stripes=remove_stripes or None,
+        profile=profile,
     )
     return await _submit_and_wait(lambda client: client.submit(body), ctx)
 

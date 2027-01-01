@@ -1,6 +1,6 @@
 [project]
 name = "mossforge-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP bridge to the MossForge resident server (moss-mlx serve / mossforge serve)."
 readme = "README.md"
 license = "Apache-2.0"

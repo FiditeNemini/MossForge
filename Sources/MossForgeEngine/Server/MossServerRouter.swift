@@ -107,7 +107,7 @@ public struct MossServerRouter: Sendable {
             switch parse(request) {
             case .failure(let response): return response
             case .success(let body):
-                let job = await jobs.create(width: body.width ?? 1024, height: body.height ?? 1024, steps: body.steps ?? body.variant.defaults.steps)
+                let job = await jobs.create(width: body.width ?? 1024, height: body.height ?? 1024, steps: body.plannedSteps)
                 Task { await run(job.id, body) }
                 return .json(["id": job.id, "state": "queued", "queue": await queue.pending + 1], status: 202)
             }
@@ -115,7 +115,7 @@ public struct MossServerRouter: Sendable {
             switch parse(request) {
             case .failure(let response): return response
             case .success(let body):
-                let job = await jobs.create(width: body.width ?? 1024, height: body.height ?? 1024, steps: body.steps ?? body.variant.defaults.steps)
+                let job = await jobs.create(width: body.width ?? 1024, height: body.height ?? 1024, steps: body.plannedSteps)
                 await run(job.id, body)
                 return await respond(job.id, rawPNG: request.path == "/v1/moss/generate")
             }
@@ -139,7 +139,8 @@ public struct MossServerRouter: Sendable {
     /// Run one request (n images, seeds `seed+i`) through the shared queue.
     private func run(_ id: String, _ body: MossGenerationBody) async {
         let (engine, jobs, models) = (engine, jobs, modelsDirectory)
-        let label = "\(body.variant.rawValue) \(body.width ?? 1024)×\(body.height ?? 1024) · \(body.steps ?? body.variant.defaults.steps) steps × \(body.n)"
+        let extras = (body.highQuality ? " · High quality" : "") + (body.removeStripes ? " · Remove stripes" : "")
+        let label = "\(body.variant.rawValue) \(body.width ?? 1024)×\(body.height ?? 1024) · \(body.plannedSteps) steps × \(body.n)\(extras)"
         await track(id, label) {
             var images: [GenerationJobStore.Image] = []
             for index in 0..<body.n {
@@ -422,6 +423,17 @@ public struct MossServerRouter: Sendable {
         }
         let variants: [MossVariant] = [.sft, .turbo, .base]  // the body's default first
         let up = UpscaleSettings()
+        let high = GenerationProfile.builtIn.first { $0.id == StockSFTAddOn.highQualityProfile }
+        // Looked up per call, so a LoRA downloaded while the server runs shows up.
+        let profiles: [[String: Any]] = [
+            [
+                "id": StockSFTAddOn.highQualityProfile, "name": high?.name ?? "", "detail": high?.detail ?? "",
+                "passes": 15, "steps": StockSFTAddOn.highQualitySteps, "edits": false,
+                "fixed": ["variant", "steps", "guidance_scale", "shift", "slg"],
+            ].merging(StockSFTAddOn.highQuality.availability(in: modelsDirectory)) { a, _ in a }
+        ]
+        let stripes: [String: Any] = ["default": false, "variants": ["sft", "turbo"], "edits": false]
+            .merging(StockSFTAddOn.removeStripes.availability(in: modelsDirectory)) { a, _ in a }
         return [
             "backend": engine.backendName,
             "capabilities": engine.capabilities.names,
@@ -434,6 +446,8 @@ public struct MossServerRouter: Sendable {
                 "guidance_range": [MossGenerationBody.cfgRange.lowerBound, MossGenerationBody.cfgRange.upperBound],
                 "shift_range": [MossGenerationBody.shiftRange.lowerBound, MossGenerationBody.shiftRange.upperBound],
                 "max_images": MossGenerationBody.maxImages,
+                "profiles": profiles,
+                "remove_stripes": stripes,
                 "slg": ["official", "off", "{uncond_skip_layers, layers, scale, start, stop}"],
                 "slg_default": ["uncond_skip_layers": [22], "layers": [Int](), "scale": 0.0, "start": 0.0, "stop": 1.0] as [String: Any],
                 "lora_blocks": "\"21-41\" (only those) or \"0-20=0,21-41=0.5,*=1,other=0\"",
